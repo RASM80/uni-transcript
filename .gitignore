@@ -1,2 +1,18 @@
 /Voice
 /whisper_models
+__pycache__/
+*.pyc
+.batch_registry.json
+.batch_manifest.json
+.web_auth.json
+output/
+.env
+
+# Exclude markdown plans, briefs, and reports
+api_system_plan.md
+concepts_brief.md
+design_draft.md
+consolidated_review_report.md
+2026-11-05_DRIFT_REPORT.md
+docs/
+

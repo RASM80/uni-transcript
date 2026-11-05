@@ -1,0 +1,613 @@
+{
+  "version": "1.1.0",
+  "description": "Closed-loop course lexicon and phonetic error correction store",
+  "courses": {
+    "power": {
+      "base_lexicon": [
+        "PWM",
+        "DAB",
+        "ZVS",
+        "ZCS",
+        "MOSFET",
+        "IGBT",
+        "Buck",
+        "Boost",
+        "Buck-Boost",
+        "Vin",
+        "Vout",
+        "Vs",
+        "Vo",
+        "IL",
+        "i_L(t)",
+        "v_C(t)",
+        "Duty Cycle D",
+        "CCM",
+        "DCM",
+        "fs",
+        "Ts",
+        "ΔIL",
+        "ΔVo",
+        "ESR",
+        "THD",
+        "State-Space",
+        "di/dt",
+        "dv/dt"
+      ],
+      "learned_corrections": {
+        "بلتاژ": {
+          "corrected": "ولتاژ",
+          "type": "phonetic",
+          "count": 6,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed",
+            "pe 1 intro1",
+            "pe1 nov3 p2"
+          ]
+        },
+        "بوتاج": {
+          "corrected": "ولتاژ",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "گلتاج": {
+          "corrected": "ولتاژ",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "مرتاج": {
+          "corrected": "ولتاژ",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "برتاج": {
+          "corrected": "ولتاژ",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "ونتاج": {
+          "corrected": "ولتاژ",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "بلتاژش": {
+          "corrected": "ولتاژش",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "بوتاجش": {
+          "corrected": "ولتاژش",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "گلتاجش": {
+          "corrected": "ولتاژش",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "مرتاجش": {
+          "corrected": "ولتاژش",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "ونتاجش": {
+          "corrected": "ولتاژش",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "بلتاژها": {
+          "corrected": "ولتاژها",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "بوتاج‌ها": {
+          "corrected": "ولتاژها",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "گلتاج‌ها": {
+          "corrected": "ولتاژها",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "بلتاژی": {
+          "corrected": "ولتاژی",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "بوتاجی": {
+          "corrected": "ولتاژی",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "گلتاجی": {
+          "corrected": "ولتاژی",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "طوان": {
+          "corrected": "توان",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "مسرفی": {
+          "corrected": "مصرفی",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "تقدیلی": {
+          "corrected": "تغذیه",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "تقبیلی": {
+          "corrected": "تغذیه",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "منور": {
+          "corrected": "منبع",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "بیسی": {
+          "corrected": "دی‌سی",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "پیسی": {
+          "corrected": "دی‌سی",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "ماکسیمون": {
+          "corrected": "ماکزیمم",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "مکسیمون": {
+          "corrected": "ماکزیمم",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "مینون": {
+          "corrected": "مینیمم",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "مسابیر": {
+          "corrected": "مساوی",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "مسابقی": {
+          "corrected": "مساوی",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "تخصیم": {
+          "corrected": "تقسیم",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "حاصل ذر": {
+          "corrected": "حاصل‌ضرب",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "به لسپ": {
+          "corrected": "به دست",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "رو دست": {
+          "corrected": "به دست",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "بشارش": {
+          "corrected": "دشارژ",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "تمنی": {
+          "corrected": "تأمین",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "پروایی": {
+          "corrected": "طراحی",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "تراحی": {
+          "corrected": "طراحی",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "خواهن": {
+          "corrected": "خازن",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "خوازنی": {
+          "corrected": "خازن",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "خواهدن": {
+          "corrected": "خازن",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "دیتی ساکل": {
+          "corrected": "دیوتی سایکل",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "یونکی ساکل": {
+          "corrected": "دیوتی سایکل",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        },
+        "سابقه": {
+          "corrected": "ثابت",
+          "type": "phonetic",
+          "count": 4,
+          "status": "active",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "bootstrap_seed"
+          ]
+        }
+      },
+      "provisional_corrections": {
+        "IL-": {
+          "corrected": "I_L",
+          "type": "variable",
+          "count": 1,
+          "status": "candidate",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "pe1_nov3_p1"
+          ]
+        },
+        "ILd": {
+          "corrected": "I_L^2",
+          "type": "variable",
+          "count": 1,
+          "status": "candidate",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "pe1_nov3_p1"
+          ]
+        },
+        "R I به توان ۲": {
+          "corrected": "R_L I_L^2",
+          "type": "variable",
+          "count": 1,
+          "status": "candidate",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "pe1_nov3_p1"
+          ]
+        },
+        "D-cycle": {
+          "corrected": "Duty cycle",
+          "type": "term",
+          "count": 1,
+          "status": "candidate",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "pe1_nov3_p1"
+          ]
+        },
+        "R_I": {
+          "corrected": "R_L",
+          "type": "variable",
+          "count": 1,
+          "status": "candidate",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "pe1_nov3_p1"
+          ]
+        },
+        "B_o‌عه": {
+          "corrected": "R_o",
+          "type": "variable",
+          "count": 1,
+          "status": "candidate",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "pe1_nov3_p1"
+          ]
+        },
+        "رستیکالی": {
+          "corrected": "Drastically",
+          "type": "term",
+          "count": 1,
+          "status": "candidate",
+          "last_seen": "2026-11-05",
+          "lectures": [
+            "pe1_nov3_p1"
+          ]
+        }
+      }
+    },
+    "machines": {
+      "base_lexicon": [
+        "Park Transformation",
+        "Clarke",
+        "d-q axis",
+        "lambda_d",
+        "lambda_q",
+        "omega_r",
+        "omega_e",
+        "theta",
+        "v_ds",
+        "v_qs",
+        "i_ds",
+        "i_qs",
+        "Te",
+        "L_d",
+        "L_q",
+        "L_m",
+        "R_s",
+        "R_r",
+        "MMF",
+        "EMF",
+        "Synchronous",
+        "Induction"
+      ],
+      "learned_corrections": {},
+      "provisional_corrections": {}
+    },
+    "fem": {
+      "base_lexicon": [
+        "Maxwell Equations",
+        "div(D)=rho",
+        "curl(E)=-dB/dt",
+        "curl(H)=J",
+        "Laplace",
+        "Poisson",
+        "nabla^2",
+        "Mesh",
+        "Shape Functions N_i",
+        "Galerkin",
+        "Stiffness Matrix [K]",
+        "Force Vector {F}",
+        "[K]{u}={F}",
+        "Dirichlet",
+        "Neumann",
+        "Vector Potential A"
+      ],
+      "learned_corrections": {},
+      "provisional_corrections": {}
+    },
+    "general": {
+      "base_lexicon": [
+        "State-Space",
+        "dx/dt = Ax + Bu",
+        "y = Cx + Du",
+        "Transfer Function",
+        "Laplace",
+        "Fourier",
+        "Bode Plot",
+        "Nyquist",
+        "Stability",
+        "alpha",
+        "beta",
+        "gamma",
+        "omega"
+      ],
+      "learned_corrections": {},
+      "provisional_corrections": {}
+    }
+  }
+}

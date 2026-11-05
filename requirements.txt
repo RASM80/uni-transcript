@@ -1,0 +1,8 @@
+google-genai>=1.0.0
+fastapi>=0.115.0
+uvicorn>=0.30.0
+python-multipart>=0.0.9
+send2trash>=2.0.0
+qrcode>=7.4.2
+jdatetime>=5.0.0
+requests>=2.31.0

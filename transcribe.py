@@ -70,17 +70,30 @@ WHITELIST_DOUBLES = {"کم", "خیلی", "رفته", "ذره", "تکه", "آهس
 
 # Common acoustic slurs in Persian engineering classroom recordings
 COMMON_PHONETIC_CORRECTIONS = [
-    (r"\bبلتاژ\b", "ولتاژ"),
-    (r"\bبلتاژش\b", "ولتاژش"),
-    (r"\bبلتاژها\b", "ولتاژها"),
-    (r"\bبلتاژی\b", "ولتاژی"),
+    # Voltage phonetic slurs (B/G/M/P -> V)
+    (r"\b(بلتاژ|بوتاج|گلتاج|مرتاج|برتاج|ونتاج)\b", "ولتاژ"),
+    (r"\b(بلتاژش|بوتاجش|گلتاجش|مرتاجش|ونتاجش)\b", "ولتاژش"),
+    (r"\b(بلتاژها|بوتاج‌ها|گلتاج‌ها)\b", "ولتاژها"),
+    (r"\b(بلتاژی|بوتاجی|گلتاجی)\b", "ولتاژی"),
+    # Power & source
     (r"\bطوان\b", "توان"),
     (r"\bمسرفی\b", "مصرفی"),
-    (r"\bتقدیلی\b", "تغذیه"),
-    (r"\bماکسیمون\b", "ماکزیمم"),
+    (r"\b(تقدیلی|تقبیلی)\b", "تغذیه"),
+    (r"\bمنور\b", "منبع"),
+    (r"\b(بیسی|پیسی)\b", "دی‌سی"),
+    # Math & operations
+    (r"\b(ماکسیمون|مکسیمون)\b", "ماکزیمم"),
     (r"\bمینون\b", "مینیمم"),
-    (r"\bمسابیر\b", "مساوی"),
+    (r"\b(مسابیر|مسابقی)\b", "مساوی"),
     (r"\bتخصیم\b", "تقسیم"),
+    (r"\bحاصل ذر\b", "حاصل‌ضرب"),
+    (r"\b(به لسپ|رو دست)(?=\s+(بیار|بیا|آورد))\b", "به دست"),
+    (r"\bبشارش\b", "دشارژ"),
+    (r"\bتمنی\b", "تأمین"),
+    (r"\b(پروایی|تراحی)\b", "طراحی"),
+    (r"\b(خواهن|خوازنی|خواهدن)\b", "خازن"),
+    (r"\b(دیتی ساکل|یونکی ساکل)\b", "دیوتی سایکل"),
+    (r"\bسابقه(?=\s*$|\s*[.،])\b", "ثابت"),
 ]
 
 
@@ -112,7 +125,6 @@ def clean_transcript_text(text: str) -> str:
         return text
 
     # 1. Clean multi-word phrase loops (2 to 4 words repeating consecutively)
-    # e.g., 'مقدار متوسط، مقدار متوسط، مقدار متوسط' -> 'مقدار متوسط'
     for phrase_len in (4, 3, 2):
         pattern = re.compile(
             r"(\b[\w\u0600-\u06FF]+(?:[،,\s]+[\w\u0600-\u06FF]+){" + str(phrase_len - 1) + r"})"
@@ -121,8 +133,7 @@ def clean_transcript_text(text: str) -> str:
         )
         text = pattern.sub(r"\1", text)
 
-    # 2. Clean single-word consecutive repetitions (e.g. 'بی بی بی' -> 'بی', 'من من' -> 'من')
-    def replace_word(m):
+    # 2. Clean single-word consecutive repetitions
         word = m.group(1)
         full_match = m.group(0)
         tokens = [t for t in re.split(r"[،,\s.]+", full_match) if t == word]
@@ -141,7 +152,10 @@ def clean_transcript_text(text: str) -> str:
     for pattern, repl in COMMON_PHONETIC_CORRECTIONS:
         text = re.sub(pattern, repl, text)
 
-    # 4. Clean extra spaces
+    # 4. Collapse any abnormal character repetition (e.g. ۰۰۰۰ -> ۰)
+    text = re.sub(r"(.)\1{3,}", r"\1", text)
+
+    # 5. Clean extra spaces
     text = re.sub(r"[ \t]+", " ", text).strip()
     return text
 
@@ -161,7 +175,20 @@ def is_hallucinated_loop(segment: dict) -> bool:
     if segment.get("no_speech_prob", 0.0) > 0.5 and segment.get("avg_logprob", 0.0) < -0.8:
         return True
 
-    # 2. Strip punctuation for token comparison
+    # 2. Single-character repetition loops (e.g. '۲۰۰۰۰۰۰۰۰۰۰۰۰...' or '.....' or 'aaaaa')
+    if re.search(r"(.)\1{4,}", text):
+        return True
+
+    # 3. Long text with collapsed character diversity (e.g., <= 2 unique characters in 12+ chars)
+    stripped_nonspace = re.sub(r"\s+", "", text)
+    if len(stripped_nonspace) >= 12 and len(set(stripped_nonspace)) <= 2:
+        return True
+
+    # 4. Long digit sequences without any lexical words (hallucinated numbers during silence)
+    if len(stripped_nonspace) >= 10 and stripped_nonspace.isdigit():
+        return True
+
+    # 5. Strip punctuation for token comparison
     clean_text = re.sub(r"[.,،؛:!?؟()\[\]{}«»\"\'\-_/\\|]", " ", text)
     words = clean_text.split()
     total_words = len(words)

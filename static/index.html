@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>مدیریت و پیاده‌سازی دروس دانشگاهی | Uni-Transcript</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+    <!-- ====================================================================== -->
+    <!-- 1. FULL-SCREEN LOGIN PAGE (Visible by default until authenticated)     -->
+    <!-- ====================================================================== -->
+    <div id="loginScreen" class="login-screen-wrapper">
+        <div class="login-card-box">
+            <div class="login-brand-header">
+                <span class="login-logo-icon">🎓</span>
+                <h1>Uni-Transcript</h1>
+                <p class="login-sub">سامانه هوشمند مدیریت کلاس‌ها و پیاده‌سازی متنی صوت</p>
+            </div>
+            
+            <div class="login-body">
+                <h3>ورود به پنل کاربری</h3>
+                <p class="login-desc">برای دسترسی به تقویم، مدیریت دروس و ارسال صوت، لطفاً رمز عبور (PIN) خود را وارد کنید:</p>
+                
+                <form id="formMainLogin">
+                    <div class="form-group">
+                        <label for="inputMainPin">رمز عبور امن (PIN):</label>
+                        <input type="password" id="inputMainPin" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="••••••" class="form-control text-center login-pin-field" autofocus required autocomplete="current-password">
+                    </div>
+                    <div id="loginMainError" class="alert-danger-box hidden"></div>
+                    <button type="submit" id="btnLoginMainSubmit" class="btn-primary btn-block btn-login-submit">
+                        <span>ورود به سامانه</span>
+                        <span class="btn-icon">🔓</span>
+                    </button>
+                </form>
+            </div>
+            
+            <div class="login-footer-text">
+                <p>دانشگاه | پردازش ابری توزیع‌شده با هوش مصنوعی Google Gemini</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ====================================================================== -->
+    <!-- 2. MAIN APPLICATION CONTAINER (Hidden until authenticated)             -->
+    <!-- ====================================================================== -->
+    <div id="appScreen" class="app-screen-wrapper hidden">
+
+        <!-- Top Navigation & Status Bar -->
+        <header class="app-header">
+            <div class="header-brand">
+                <span class="brand-icon">🎓</span>
+                <div class="brand-text">
+                    <h1>Uni-Transcript</h1>
+                    <p id="todayDateShamsi">تقویم آموزشی دانشگاه</p>
+                </div>
+            </div>
+
+            <div class="header-status">
+                <!-- Geo-Guard / VPN Indicator -->
+                <div id="geoPill" class="status-pill status-checking" title="بررسی موقعیت آی‌پی و فیلترشکن">
+                    <span class="pill-dot"></span>
+                    <span id="geoText">بررسی اتصال...</span>
+                </div>
+
+                <!-- Batch Cloud Queue Indicator -->
+                <button id="btnSyncBatch" class="status-pill status-sync" title="همگام‌سازی وضعیت پردازش ابری">
+                    <span class="sync-icon">🔄</span>
+                    <span id="batchQueueText">همگام‌سازی ابری</span>
+                </button>
+
+                <!-- Logout Button -->
+                <button id="btnLogout" class="status-pill status-logout" title="خروج از حساب">
+                    <span>🚪</span>
+                    <span>خروج</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Iran Geo-Guard Alert Banner (Hidden by default, shown if Iran IP) -->
+        <div id="iranGeoAlert" class="alert-banner alert-danger hidden">
+            <div class="alert-icon">🚫</div>
+            <div class="alert-content">
+                <strong>آی‌پی ایران شناسایی شد!</strong>
+                <p>اتصال مستقیم به هوش مصنوعی گوگل مسدود است. جهت ارسال صوت، لطفاً ابتدا فیلترشکن خود را فعال کنید.</p>
+            </div>
+            <button id="btnRetryGeo" class="btn-alert-action">تلاش مجدد</button>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <nav class="nav-tabs">
+            <button class="nav-tab active" data-tab="tabSchedule">📅 برنامه هفتگی</button>
+            <button class="nav-tab" data-tab="tabCourses">🏛️ مدیریت دروس</button>
+            <button class="nav-tab" data-tab="tabUpload">🎙️ بارگذاری و فایل‌ها</button>
+            <button class="nav-tab" data-tab="tabTranscripts">📝 متن و زیرنویس</button>
+            <button class="nav-tab" data-tab="tabLexicon">📚 واژه‌نامه تخصصی</button>
+        </nav>
+
+        <!-- Main Container -->
+        <main class="main-container">
+
+            <!-- TAB 1: WEEKLY SCHEDULE & ATTENDANCE -->
+            <section id="tabSchedule" class="tab-pane active">
+                <div class="section-toolbar">
+                    <div class="toolbar-title">
+                        <h2>تقویم آموزشی و وضعیت جلسات</h2>
+                        <span id="semesterNameBadge" class="badge-semester">نیم‌سال جاری</span>
+                    </div>
+                    <div class="toolbar-actions">
+                        <button id="btnRefreshSchedule" class="btn-secondary">تازه‌سازی تقویم</button>
+                    </div>
+                </div>
+
+                <!-- Filter Pills -->
+                <div class="filter-bar">
+                    <button class="filter-chip active" data-filter="default">🌟 پیش‌فرض (هفته آینده)</button>
+                    <button class="filter-chip" data-filter="future_week">📅 فقط هفته آینده</button>
+                    <button class="filter-chip" data-filter="past">⏮️ جلسات گذشته</button>
+                    <button class="filter-chip" data-filter="Missing Recording">❌ جلسات بدون صوت</button>
+                    <button class="filter-chip" data-filter="Pending Processing">⏳ در انتظار پردازش</button>
+                    <button class="filter-chip" data-filter="Recorded & Transcribed">✅ پیاده‌سازی شده</button>
+                    <button class="filter-chip" data-filter="Cancelled / Off">⚪ لغو شده / تعطیل</button>
+                    <button class="filter-chip" data-filter="all_semester">🌐 تمام جلسات ترم</button>
+                </div>
+
+                <!-- Sessions Timeline / Matrix -->
+                <div id="sessionsContainer" class="sessions-grid">
+                    <div class="loading-spinner">در حال بارگذاری تقویم...</div>
+                </div>
+            </section>
+
+            <!-- TAB 2: COURSE & CLASS TIMETABLE MANAGEMENT -->
+            <section id="tabCourses" class="tab-pane">
+                <div class="section-toolbar">
+                    <div class="toolbar-title">
+                        <h2>مدیریت دروس و زمان‌بندی هفتگی</h2>
+                        <p class="section-desc">افزودن درس جدید، ویرایش اطلاعات، تعیین ساعت و روزهای برگزاری و حذف درس</p>
+                    </div>
+                    <div class="toolbar-actions">
+                        <button id="btnOpenAddCourse" class="btn-primary">➕ افزودن درس جدید</button>
+                    </div>
+                </div>
+
+                <!-- Courses Grid -->
+                <div id="coursesGrid" class="courses-grid">
+                    <div class="loading-spinner">در حال بارگذاری لیست دروس...</div>
+                </div>
+            </section>
+
+            <!-- TAB 3: AUDIO UPLOAD & BATCH SUBMISSION -->
+            <section id="tabUpload" class="tab-pane">
+                <div class="upload-layout">
+                    <!-- Upload Dropzone Card -->
+                    <div class="card upload-card">
+                        <div class="card-header">
+                            <h3>📥 بارگذاری فایل صوتی کلاس</h3>
+                            <span class="card-badge">تکه تکه (Chunked)</span>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="selectUploadCourse">انتخاب درس مربوطه:</label>
+                            <select id="selectUploadCourse" class="form-control">
+                                <!-- Populated dynamically by JS -->
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="selectUploadSession">انتخاب جلسه آموزشی:</label>
+                            <select id="selectUploadSession" class="form-control">
+                                <option value="">در حال بارگذاری جلسات...</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="inputUploadDate">تاریخ جلسه (شمسی):</label>
+                            <input type="text" id="inputUploadDate" class="form-control" placeholder="مثال: ۱۴۰۵-۰۸-۱۵">
+                        </div>
+
+                        <!-- Dropzone -->
+                        <div id="dropzone" class="dropzone-area">
+                            <div class="dropzone-icon">🎙️</div>
+                            <p class="dropzone-title">فایل صوتی را به اینجا بکشید یا لمس کنید</p>
+                            <p class="dropzone-hint">پشتیبانی از فرمت‌های M4A, MP3, WAV (امکان انتخاب همزمان چند فایل)</p>
+                            <input type="file" id="fileInput" multiple accept="audio/*,.m4a,.mp3,.wav" class="file-input-hidden">
+                        </div>
+
+                        <!-- Upload Progress -->
+                        <div id="uploadProgressContainer" class="upload-progress-container hidden">
+                            <div class="progress-info">
+                                <span id="uploadFileName">نام فایل...</span>
+                                <span id="uploadPercent">0%</span>
+                            </div>
+                            <div class="progress-bar">
+                                <div id="uploadProgressBar" class="progress-fill" style="width: 0%"></div>
+                            </div>
+                            <p id="wakeLockNotice" class="wake-lock-notice">💡 صفحه نمایش بیدار نگه داشته شده است.</p>
+                        </div>
+                    </div>
+
+                    <!-- Voice Repository & Batch Actions Card -->
+                    <div class="card files-card">
+                        <div class="card-header">
+                            <h3>📂 فایل‌های موجود در پوشه Voice</h3>
+                            <button id="btnBatchSubmit" class="btn-primary">🚀 پردازش دسته‌ای ابری</button>
+                        </div>
+
+                        <div id="voiceFilesList" class="voice-files-list">
+                            <div class="loading-spinner">در حال دریافت لیست فایل‌ها...</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 4: TRANSCRIPTS & SUBTITLES VIEWER -->
+            <section id="tabTranscripts" class="tab-pane">
+                <div class="transcripts-layout">
+                    <div class="transcript-sidebar">
+                        <h3>انتخاب جلسه پیاده‌سازی شده:</h3>
+                        <div id="transcriptsList" class="transcript-picker-list">
+                            <!-- Populated by JS -->
+                        </div>
+                    </div>
+
+                    <div class="transcript-main card">
+                        <div class="transcript-toolbar">
+                            <div class="transcript-title-area">
+                                <h3 id="currentTranscriptTitle">جلسه‌ای انتخاب نشده است</h3>
+                                <span id="currentTranscriptCourse" class="course-badge"></span>
+                            </div>
+                            <div class="transcript-actions">
+                                <button id="btnCopyTranscript" class="btn-secondary" title="کپی متن">📋 کپی متن</button>
+                                <button id="btnDownloadSrt" class="btn-secondary" title="دانلود زیرنویس">💾 دانلود SRT</button>
+                            </div>
+                        </div>
+
+                        <!-- Search within transcript -->
+                        <div class="transcript-search">
+                            <input type="text" id="inputSearchTranscript" placeholder="🔍 جستجو در متن این جلسه..." class="form-control">
+                        </div>
+
+                        <!-- Verbatim Content View -->
+                        <div id="transcriptContent" class="transcript-text-content">
+                            <p class="placeholder-text">لطفاً از ستون کناری یک جلسه را برای نمایش انتخاب کنید.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 5: LEXICON & FEEDBACK MANAGER -->
+            <section id="tabLexicon" class="tab-pane">
+                <div class="lexicon-layout">
+                    <!-- Dictionary Management -->
+                    <div class="card lexicon-card">
+                        <div class="card-header">
+                            <h3>📚 واژگان و خطاهای آوایی ثبت‌شده</h3>
+                            <select id="selectLexiconCourse" class="form-control select-inline">
+                                <!-- Populated dynamically by JS -->
+                            </select>
+                        </div>
+
+                        <div class="lexicon-content">
+                            <h4>واژگان تخصصی پایه (Base Lexicon):</h4>
+                            <div id="baseLexiconTags" class="tag-cloud">
+                                <!-- Populated by JS -->
+                            </div>
+
+                            <div class="add-term-form">
+                                <input type="text" id="inputNewTerm" placeholder="افزودن واژه لاتین یا اختصار جدید (مثال: Buck-Boost)..." class="form-control">
+                                <button id="btnAddTerm" class="btn-primary">افزودن</button>
+                            </div>
+
+                            <hr>
+
+                            <h4>حافظه خطاهای آوایی یادگیری‌شده (Learned Phonetic Rules):</h4>
+                            <div id="phoneticRulesTable" class="phonetic-table-container">
+                                <!-- Populated by JS -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Student Note Feedback Extractor -->
+                    <div class="card feedback-card">
+                        <div class="card-header">
+                            <h3>💡 استخراج اصطلاحات از جزوه دست‌نویس</h3>
+                        </div>
+                        <p class="card-desc">
+                            متن جزوه یا نکته‌برداری دستی خود را در زیر قرار دهید تا سیستم متغیرها و اصطلاحات تخصصی که در پیاده‌سازی کلامی جا افتاده‌اند را استخراج کرده و به حافظه درس بیافزاید:
+                        </p>
+
+                        <div class="form-group">
+                            <label for="selectFeedbackStem">جلسه مرجع:</label>
+                            <select id="selectFeedbackStem" class="form-control">
+                                <!-- Populated by JS -->
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="textareaStudentNotes">متن جزوه دستی شما:</label>
+                            <textarea id="textareaStudentNotes" rows="6" class="form-control" placeholder="متن جزوه، خلاصه یا فرمول‌های یادداشت شده خود را اینجا بچسبانید..."></textarea>
+                        </div>
+
+                        <button id="btnExtractFeedback" class="btn-primary">🔎 استخراج خودکار اصطلاحات تخصصی</button>
+
+                        <div id="feedbackCandidatesContainer" class="feedback-candidates-container hidden">
+                            <h4>اصطلاحات پیشنهادی برای افزودن به پرامپت:</h4>
+                            <div id="candidatesList" class="candidates-list">
+                                <!-- Populated by JS -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- ====================================================================== -->
+    <!-- MODALS: COURSE ADD/EDIT & DELETE CONFIRMATION                         -->
+    <!-- ====================================================================== -->
+
+    <!-- Modal: Add / Edit Course -->
+    <div id="modalCourse" class="modal-overlay hidden">
+        <div class="modal-card modal-card-lg">
+            <div class="modal-header">
+                <h3 id="modalCourseTitle">افزودن درس جدید</h3>
+                <button type="button" id="btnCloseCourseModal" class="btn-close-modal">&times;</button>
+            </div>
+            <form id="formCourse">
+                <input type="hidden" id="inputCourseMode" value="add">
+                
+                <div class="form-row">
+                    <div class="form-group flex-1">
+                        <label for="inputCourseTitle">عنوان درس: <span class="text-danger">*</span></label>
+                        <input type="text" id="inputCourseTitle" class="form-control" placeholder="مثال: سیستم‌های کنترل خطی" required>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label for="inputCourseId">شناسه یکتا (انگلیسی):</label>
+                        <input type="text" id="inputCourseId" class="form-control" placeholder="مثال: linear_control" dir="ltr">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group flex-1">
+                        <label for="inputCourseInstructor">نام استاد:</label>
+                        <input type="text" id="inputCourseInstructor" class="form-control" placeholder="مثال: دکتر تقوی">
+                    </div>
+                    <div class="form-group flex-1">
+                        <label for="inputCourseColor">رنگ شاخص در تقویم:</label>
+                        <div class="color-picker-wrap">
+                            <input type="color" id="inputCourseColor" value="#3b82f6" class="color-picker-input">
+                            <div class="color-presets">
+                                <span class="color-preset-dot" data-color="#3b82f6" style="background:#3b82f6"></span>
+                                <span class="color-preset-dot" data-color="#10b981" style="background:#10b981"></span>
+                                <span class="color-preset-dot" data-color="#8b5cf6" style="background:#8b5cf6"></span>
+                                <span class="color-preset-dot" data-color="#f59e0b" style="background:#f59e0b"></span>
+                                <span class="color-preset-dot" data-color="#ef4444" style="background:#ef4444"></span>
+                                <span class="color-preset-dot" data-color="#06b6d4" style="background:#06b6d4"></span>
+                                <span class="color-preset-dot" data-color="#ec4899" style="background:#ec4899"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Timing and Slots -->
+                <div class="slots-section">
+                    <div class="slots-header">
+                        <h4>⏰ زمان‌بندی جلسات در طول هفته</h4>
+                        <button type="button" id="btnAddSlotRow" class="btn-secondary btn-sm">➕ افزودن روز/زنگ دیگر</button>
+                    </div>
+                    <p class="slots-hint">روزهای هفته و ساعت شروع و پایان برگزاری این کلاس را تعیین کنید:</p>
+                    <div id="slotsContainer" class="slots-container">
+                        <!-- Populated dynamically with slot rows -->
+                    </div>
+                </div>
+
+                <div id="courseModalError" class="alert-danger-box hidden"></div>
+
+                <div class="modal-footer">
+                    <button type="button" id="btnCancelCourseModal" class="btn-secondary">انصراف</button>
+                    <button type="submit" id="btnSaveCourse" class="btn-primary">ذخیره درس</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Delete Course Confirmation -->
+    <div id="modalDeleteCourse" class="modal-overlay hidden">
+        <div class="modal-card">
+            <div class="modal-icon">⚠️</div>
+            <h3>تأیید حذف درس</h3>
+            <p id="deleteCourseConfirmText">آیا از حذف این درس اطمینان دارید؟ تمام جلسات این درس از تقویم حذف خواهند شد.</p>
+            <div class="modal-footer">
+                <button type="button" id="btnCancelDeleteCourse" class="btn-secondary">انصراف</button>
+                <button type="button" id="btnConfirmDeleteCourse" class="btn-danger">بله، حذف شود</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Assign Voice File to Course Session -->
+    <div id="modalAssignVoice" class="modal-overlay hidden">
+        <div class="modal-card modal-card-lg">
+            <div class="modal-header">
+                <h3>🔗 تخصیص فایل صوتی به جلسه درس</h3>
+                <button type="button" id="btnCloseAssignVoiceModal" class="btn-close-modal">&times;</button>
+            </div>
+            <form id="formAssignVoice">
+                <input type="hidden" id="inputAssignVoiceFilename">
+                
+                <div class="assign-file-banner">
+                    <span class="file-icon">🎙️</span>
+                    <div>
+                        <strong id="displayAssignVoiceFilename">filename.m4a</strong>
+                        <div id="currentVoiceAssignmentText" class="current-assignment-note">در حال حاضر به هیچ جلسه‌ای متصل نیست.</div>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="selectAssignCourse">انتخاب درس:</label>
+                    <select id="selectAssignCourse" class="form-control" required>
+                        <!-- Populated by JS -->
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="selectAssignSession">انتخاب جلسه تقویم (شمسی):</label>
+                    <select id="selectAssignSession" class="form-control" required>
+                        <!-- Populated dynamically based on chosen course -->
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="inputAssignCustomDate">یا تاریخ دستی جلسه (YYYY-MM-DD):</label>
+                    <input type="text" id="inputAssignCustomDate" class="form-control" placeholder="مثال: ۱۴۰۵-۰۸-۱۶" dir="ltr">
+                </div>
+
+                <div id="assignVoiceModalError" class="alert-danger-box hidden"></div>
+
+                <div class="modal-footer">
+                    <button type="button" id="btnUnlinkVoiceFile" class="btn-danger btn-sm hidden">لغو اتصال از جلسه فعلی</button>
+                    <button type="button" id="btnCancelAssignVoiceModal" class="btn-secondary">انصراف</button>
+                    <button type="submit" class="btn-primary">ثبت و اتصال به جلسه</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Attach Audio Files Directly to a Scheduled Session -->
+    <div id="modalAttachSessionAudio" class="modal-overlay hidden">
+        <div class="modal-card modal-card-lg">
+            <div class="modal-header">
+                <h3>🔗 اتصال فایل‌های صوتی به جلسه</h3>
+                <button type="button" id="btnCloseAttachSessionModal" class="btn-close-modal">&times;</button>
+            </div>
+            <div>
+                <input type="hidden" id="inputAttachSessionKey">
+                <input type="hidden" id="inputAttachSessionCourseId">
+                <input type="hidden" id="inputAttachSessionDate">
+
+                <div class="session-info-banner">
+                    <h4 id="displayAttachSessionTitle">عنوان درس</h4>
+                    <p id="displayAttachSessionDatetime">تاریخ و زمان برگزاری</p>
+                </div>
+
+                <!-- Currently Attached Files -->
+                <div class="attached-files-box">
+                    <h5>فایل‌های صوتی متصل به این جلسه:</h5>
+                    <div id="currentSessionAttachedList" class="attached-list">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+
+                <!-- Available Files Checklist -->
+                <div class="available-files-box">
+                    <h5>انتخاب از فایل‌های صوتی موجود در پوشه Voice:</h5>
+                    <p class="slots-hint">فایل‌هایی که مایلید به این جلسه متصل شوند را تیک بزنید:</p>
+                    <div id="voiceFilesChecklist" class="voice-checklist-container">
+                        <!-- Populated by JS with checkboxes -->
+                    </div>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" id="btnCancelAttachSessionModal" class="btn-secondary">انصراف</button>
+                    <button type="button" id="btnSaveSessionAttachments" class="btn-primary">ذخیره اتصال صوت‌ها</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="toast-container"></div>
+
+    <script src="/static/js/app.js"></script>
+</body>
+</html>
