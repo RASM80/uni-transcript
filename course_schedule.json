@@ -246,6 +246,24 @@
     ],
     "fem:1405-08-12": [
       "Fem tue, nov 3.m4a"
+    ],
+    "fem:1405-08-19": [
+      "Fem nov 10 p1.m4a",
+      "Fem nov 10 p2.m4a"
+    ],
+    "power:1405-08-19": [
+      "PE I Nov 10 p2.m4a",
+      "PE I nov 10 p1.m4a"
+    ],
+    "machines:1405-08-19": [
+      "Tem nov 10.m4a"
+    ],
+    "fem:1405-08-24": [
+      "Voice 261115_104445.m4a"
+    ],
+    "power:1405-08-24": [
+      "Pe I nov 15 p1.m4a",
+      "Pe I nov 15 p2.m4a"
     ]
   }
 }

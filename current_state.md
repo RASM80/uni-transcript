@@ -59,6 +59,11 @@ Do not revert the following parameters when iterating on the codebase:
 * *Fix:* Added `clean_transcript_text()` to deduplicate multi-word and single-word consecutive repetitions (while whitelisting legitimate Persian emphatic doubles like "خیلی خیلی" and "کم کم") and apply high-confidence phonetic corrections (e.g., "بلتاژ" -> "ولتاژ", "مسرفی" -> "مصرفی").
 
 
+6. **Whiteboard Silence Digit Loop (`۲۰۰۰۰۰۰۰۰۰۰۰۰۰۰۰۰۰...`)**
+* *Root Cause:* During prolonged classroom whiteboard pauses (30s+), Whisper got trapped in a token repeat loop of the digit '۰'. Because the hallucinated sequence had no spaces, word count was 1, allowing it to bypass the `total_words < 3` check in `is_hallucinated_loop()`.
+* *Fix:* Added single-character repeat loop detection (`(.)\1{4,}`) and collapsed diversity detection before word splitting in `is_hallucinated_loop()` and `clean_transcript_text()`. Downloaded `silero_vad.jit` directly to `whisper_models/` for offline VAD analysis.
+
+
 
 ### 4. Consolidated Production Script (`transcribe.py`)
 
@@ -446,5 +451,21 @@ When opening this repository in Antigravity, prioritize these three upgrades:
 * Since `large-v3.pt` and `large-v3-turbo.pt` are already on disk, you can convert them locally into CTranslate2 `int8` format without redownloading anything using `ctranslate2.converters.WhisperConverter`. Running `int8` via CTranslate2 on Skylake AVX2 gives an additional ~2.5x speedup over vanilla PyTorch FP32.
 
 
-3. **Automated LLM Post-Processor (`polish_notes.py`):**
-* Build a companion script that reads `<stem>_study.md` and formats spoken Farsi math descriptions (e.g., *«ال دی آی به دی تی»*) into LaTeX blocks (`$L \frac{di}{dt}$`) for direct inclusion in Obsidian notes.
+3. **Automated LLM Post-Processor (polish_notes.py) - [COMPLETED]:**
+* Built polish_notes.py supporting domain-specific glossary injection (Power, Machines, FEM), equation formatting, Obsidian Callouts, intelligent topical chunking, and 1-click Windows clipboard copying (--clip) for instant pasting into ChatGPT, Claude, Gemini, or NotebookLM. Also supports optional direct Gemini API queries via --api gemini.
+
+4. **Visual Batch Processing Hub & Cloud Integration - [COMPLETED]:**
+* Created dedicated web control tab ("⚡ پردازش ابری") with full visual staging queue and inspector.
+* Dynamic tunable model selection ranked from best (gemini-3.8-flash) down to gemini-3.1-flash-lite, with user up/down priority controls.
+* Real-time progress monitoring via Server-Sent Events (SSE), including 4-stage stepper, slicing/upload progress bars, interactive chunks matrix, and live terminal console.
+* Diagnostic error handling explaining Google Cloud preconditions (e.g. FAILED_PRECONDITION / billing requirements) in clear Persian.
+* Full cloud batch job management: single-job sync, cancel, delete, retry failed chunks only, chunk inspection modal, and Google Files 48-hour cache manifest management.
+
+5. **Cloud Cache Lifecycle & Resumption Protection - [COMPLETED]:**
+* Structured Google Files API naming (`display_name = unitranscript__{stem}__chk{index}__{hash[:10]}`) ensuring segments are identifiable on cloud.
+* Dual-layer caching and crash-recovery: immediate atomic write to `.batch_manifest.json` after each chunk upload, and automatic cloud query recovery via `client.files.list()` if connection dropped mid-process.
+* Comprehensive Cache Management in Web UI & CLI (`--clean-cache`, `--prune-cache`, `--sync-cache`):
+  - "پاکسازی کامل کش ابری": Deletes all cached and dangling files permanently from Google Cloud Files API.
+  - "پاکسازی منقضی‌ها": Deletes assets exceeding the 48h TTL from Google Cloud.
+  - "حذف تکی": Individual delete button per segment in the Google Cache modal.
+  - "همگام‌سازی ابری": Reconciles cloud files with local manifest.

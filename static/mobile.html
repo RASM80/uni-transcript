@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>سامانه پیاده‌سازی دروس | نسخه موبایل</title>
+    <link rel="stylesheet" href="/static/css/mobile.css?v=1.0">
+</head>
+<body>
+
+    <!-- Mobile Login Screen -->
+    <div id="mobileLoginScreen" class="mobile-login-screen">
+        <div class="mobile-login-box">
+            <div class="login-brand-icon">🎓</div>
+            <h1 class="login-brand-title">Uni-Transcript</h1>
+            <p class="login-brand-subtitle">سامانه همراه پیاده‌سازی دروس دانشگاهی</p>
+
+            <form id="formMobileLogin" class="mobile-login-form">
+                <div class="form-group-mobile">
+                    <label for="inputMobilePin">رمز عبور عددی (PIN)</label>
+                    <input type="password" id="inputMobilePin" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="••••••" class="mobile-pin-input" autofocus required autocomplete="current-password">
+                </div>
+                <div id="mobileLoginError" class="mobile-alert-error hidden"></div>
+                <button type="submit" id="btnMobileLoginSubmit" class="btn-mobile-primary btn-block">ورود به پنل</button>
+            </form>
+            <div class="login-footer-note">دسترسی امن از طریق شبکه محلی (LAN)</div>
+        </div>
+    </div>
+
+    <!-- Mobile Main App Wrapper -->
+    <div id="mobileAppScreen" class="mobile-app-wrapper hidden">
+
+        <!-- Top Mobile Header -->
+        <header class="mobile-header">
+            <div class="header-brand-wrap">
+                <span class="app-icon-mini">🎓</span>
+                <div class="header-titles">
+                    <h2>Uni-Transcript</h2>
+                    <span id="mobileTodayDate" class="header-shamsi-date">تقویم دانشگاه</span>
+                </div>
+            </div>
+
+            <div class="header-actions">
+                <div id="mobileGeoPill" class="mobile-status-pill checking" title="بررسی آی‌پی و تحریم گوگل">
+                    <span class="status-dot"></span>
+                    <span id="mobileGeoText">بررسی...</span>
+                </div>
+                <button type="button" id="mobileBtnSyncBatch" class="btn-header-icon" title="استعلام کارهای گوگل">🔄</button>
+            </div>
+        </header>
+
+        <!-- Iran Geo Alert Banner -->
+        <div id="mobileIranAlert" class="mobile-banner-alert hidden">
+            <div class="alert-icon">⚠️</div>
+            <div class="alert-text">
+                <strong>آی‌پی ایران شناسایی شد</strong>
+                <p>ارتباط با هوش مصنوعی گوگل مسدود است. لطفاً VPN خود را روشن کنید.</p>
+            </div>
+            <button type="button" id="btnRetryMobileGeo" class="btn-banner-retry">تلاش</button>
+        </div>
+
+        <!-- Main Scrollable Content Area with 5 View Panes -->
+        <main class="mobile-main">
+
+            <!-- PANE 1: SCHEDULE & ATTENDANCE -->
+            <section id="paneSchedule" class="mobile-pane active">
+                <div class="pane-header">
+                    <h3>جلسات و تقویم آموزشی</h3>
+                    <button type="button" id="btnRefreshMobileSchedule" class="btn-refresh-pill">تازه‌سازی</button>
+                </div>
+
+                <!-- Horizontal Filter Chips -->
+                <div class="horizontal-scroll-chips">
+                    <button type="button" class="m-chip active" data-filter="default">پیش‌فرض</button>
+                    <button type="button" class="m-chip" data-filter="today">امروز</button>
+                    <button type="button" class="m-chip" data-filter="Missing Recording">بدون صوت</button>
+                    <button type="button" class="m-chip" data-filter="Recorded & Transcribed">پیاده‌شده</button>
+                    <button type="button" class="m-chip" data-filter="Cancelled / Off">تعطیل</button>
+                    <button type="button" class="m-chip" data-filter="all_semester">همه</button>
+                </div>
+
+                <!-- Course Dropdown -->
+                <div class="filter-select-wrap">
+                    <select id="selectMobileScheduleCourse" class="mobile-select">
+                        <option value="all">همه دروس</option>
+                    </select>
+                </div>
+
+                <!-- Sessions List -->
+                <div id="mobileSessionsList" class="mobile-cards-list">
+                    <div class="mobile-loading-spinner">در حال دریافت جلسات...</div>
+                </div>
+            </section>
+
+            <!-- PANE 2: UPLOAD & IN-BROWSER RECORDER -->
+            <section id="paneUpload" class="mobile-pane">
+                <div class="pane-header">
+                    <h3>ارسال و ضبط صوت کلاس</h3>
+                </div>
+
+                <!-- Context Picker Card -->
+                <div class="m-card">
+                    <div class="m-card-title">جلسه مقصد بارگذاری</div>
+                    <div class="m-form-row">
+                        <label>انتخاب درس</label>
+                        <select id="selectMobileUploadCourse" class="mobile-select"></select>
+                    </div>
+                    <div class="m-form-row">
+                        <label>انتخاب جلسه</label>
+                        <select id="selectMobileUploadSession" class="mobile-select">
+                            <option value="">در حال بارگذاری...</option>
+                        </select>
+                    </div>
+                    <div class="m-form-row">
+                        <label>تاریخ شمسی</label>
+                        <input type="text" id="inputMobileUploadDate" class="mobile-input" placeholder="۱۴۰۵-۰۸-۱۶">
+                    </div>
+                </div>
+
+                <!-- Ingress Option 1: File Picker -->
+                <div class="m-card">
+                    <div class="m-card-title">بارگذاری فایل از حافظه گوشی</div>
+                    <p class="m-card-desc">پشتیبانی از فرمت‌های M4A, MP3, WAV, WebM و OGG (تا ۱۰ فایل در صف با ارسال پس‌زمینه).</p>
+                    <label class="btn-mobile-primary btn-block btn-upload-trigger">
+                        <span>📁 انتخاب فایل‌های صوتی</span>
+                        <input type="file" id="mobileFileInput" multiple accept="audio/*,.m4a,.mp3,.wav,.webm,.ogg,.opus,.flac" class="hidden-input">
+                    </label>
+                </div>
+
+                <!-- Ingress Option 2: Live In-Browser Lecture Recorder -->
+                <div class="m-card recorder-card">
+                    <div class="m-card-title">ضبط مستقیم جلسه در گوشی</div>
+                    <p class="m-card-desc">گوشی را روی میز کلاس قرار داده و مستقیماً ضبط کنید تا پس از کلاس با یک لمس ارسال شود.</p>
+                    
+                    <div class="recorder-status-wrap">
+                        <div id="recPulseIndicator" class="recorder-pulse-dot"></div>
+                        <div id="recTimerDisplay" class="recorder-timer">۰۰:۰۰:۰۰</div>
+                        <div id="recStatusText" class="recorder-status">آماده ضبط</div>
+                    </div>
+
+                    <div class="recorder-actions-row">
+                        <button type="button" id="btnToggleRecord" class="btn-record-main">
+                            <span id="recordIcon">🎙️</span>
+                            <span id="recordBtnLabel">شروع ضبط کلاس</span>
+                        </button>
+                    </div>
+
+                    <div id="recorderFinishArea" class="recorder-finish-area hidden">
+                        <button type="button" id="btnSaveAndUploadRecording" class="btn-mobile-success btn-block">
+                            ☁️ ذخیره و ارسال مستقیم به جلسه انتخابی
+                        </button>
+                        <button type="button" id="btnDiscardRecording" class="btn-mobile-secondary btn-block">
+                            حذف ضبط
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- PANE 3: BATCH CLOUD CENTER -->
+            <section id="paneBatch" class="mobile-pane">
+                <div class="pane-header">
+                    <h3>پردازش ابری (Google AI Batch)</h3>
+                </div>
+
+                <!-- KPI Cards -->
+                <div class="mobile-kpi-row">
+                    <div class="m-kpi-card">
+                        <span class="m-kpi-val" id="kpiMobileTotal">۰</span>
+                        <span class="m-kpi-lbl">کل وظایف</span>
+                    </div>
+                    <div class="m-kpi-card m-kpi-warning">
+                        <span class="m-kpi-val" id="kpiMobileActive">۰</span>
+                        <span class="m-kpi-lbl">در حال اجرا</span>
+                    </div>
+                    <div class="m-kpi-card m-kpi-success">
+                        <span class="m-kpi-val" id="kpiMobileSuccess">۰</span>
+                        <span class="m-kpi-lbl">موفق</span>
+                    </div>
+                </div>
+
+                <!-- Primary Action -->
+                <div class="batch-launch-box">
+                    <button type="button" id="btnMobileStartBatch" class="btn-mobile-primary btn-block">
+                        ⚡ شروع پردازش فایل‌های آماده
+                    </button>
+                </div>
+
+                <!-- Batch Jobs List -->
+                <div id="mobileBatchJobsList" class="mobile-cards-list">
+                    <div class="mobile-loading-spinner">در حال دریافت وضعیت پردازش...</div>
+                </div>
+            </section>
+
+            <!-- PANE 4: TRANSCRIPTS & AUDIO PLAYER -->
+            <section id="paneTranscripts" class="mobile-pane">
+                <div class="pane-header">
+                    <h3>متن پیاده‌سازی و صوت کلاس</h3>
+                </div>
+
+                <div class="m-card">
+                    <label>انتخاب درس و جلسه</label>
+                    <select id="selectMobileTranscript" class="mobile-select">
+                        <option value="">در حال دریافت لیست پیاده‌سازی‌ها...</option>
+                    </select>
+
+                    <div class="m-select-row" style="display:flex;gap:8px;margin-top:8px;margin-bottom:8px;">
+                        <div style="flex:1;">
+                            <label style="font-size:11px;color:var(--text-muted);display:block;margin-bottom:2px;">مرتب‌سازی</label>
+                            <select id="selectMobileTransOrder" class="mobile-select" style="padding:6px;font-size:12px;">
+                                <option value="date_desc">جدیدترین تاریخ</option>
+                                <option value="date_asc">قدیمی‌ترین تاریخ</option>
+                                <option value="title_asc">عنوان (الف - ی)</option>
+                                <option value="words_desc">بیشترین کلمات</option>
+                            </select>
+                        </div>
+                        <div style="flex:1;">
+                            <label style="font-size:11px;color:var(--text-muted);display:block;margin-bottom:2px;">گروه‌بندی</label>
+                            <select id="selectMobileTransGroup" class="mobile-select" style="padding:6px;font-size:12px;">
+                                <option value="course">بر اساس درس</option>
+                                <option value="date">بر اساس تاریخ</option>
+                                <option value="model">بر اساس مدل</option>
+                                <option value="none">بدون گروه‌بندی</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div id="mobileTranscriptMetaRow" class="mobile-meta-chips hidden" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+                        <span id="mMetaModel" class="m-chip" style="font-size:11px;background:rgba(59,130,246,0.15);color:#60a5fa;padding:2px 8px;border-radius:12px;"></span>
+                        <span id="mMetaDate" class="m-chip" style="font-size:11px;background:rgba(16,185,129,0.15);color:#34d399;padding:2px 8px;border-radius:12px;"></span>
+                        <span id="mMetaWords" class="m-chip" style="font-size:11px;background:rgba(245,158,11,0.15);color:#fbbf24;padding:2px 8px;border-radius:12px;"></span>
+                    </div>
+
+                    <div class="transcript-tools-row">
+                        <div class="font-size-btns">
+                            <button type="button" id="btnFontDec" class="btn-font-control">A-</button>
+                            <button type="button" id="btnFontInc" class="btn-font-control">A+</button>
+                        </div>
+                        <input type="text" id="inputSearchTranscript" placeholder="جستجو در متن..." class="mobile-search-input">
+                    </div>
+                </div>
+
+                <!-- Transcript Text Area -->
+                <div id="mobileTranscriptBody" class="mobile-transcript-body">
+                    <div class="transcript-placeholder">لطفاً یک جلسه را انتخاب کنید تا متن نمایش داده شود.</div>
+                </div>
+            </section>
+
+            <!-- PANE 5: MORE MENU & SETTINGS -->
+            <section id="paneMore" class="mobile-pane">
+                <div class="pane-header">
+                    <h3>بیشتر و تنظیمات</h3>
+                </div>
+
+                <div class="m-menu-list">
+                    <button type="button" id="btnOpenLexiconSheet" class="m-menu-item">
+                        <span class="m-menu-icon">📖</span>
+                        <span class="m-menu-title">واژه‌نامه تخصصی و اصطلاحات</span>
+                        <span class="m-menu-arrow">‹</span>
+                    </button>
+
+                    <button type="button" id="btnOpenGeoCheckSheet" class="m-menu-item">
+                        <span class="m-menu-icon">🌐</span>
+                        <span class="m-menu-title">بررسی وضعیت اتصال و آی‌پی (Geo-Guard)</span>
+                        <span class="m-menu-arrow">‹</span>
+                    </button>
+
+                    <a href="/?view=desktop" class="m-menu-item">
+                        <span class="m-menu-icon">💻</span>
+                        <span class="m-menu-title">تغییر به نسخه کامل دسکتاپ</span>
+                        <span class="m-menu-arrow">‹</span>
+                    </a>
+
+                    <button type="button" id="btnMobileLogout" class="m-menu-item text-danger">
+                        <span class="m-menu-icon">🚪</span>
+                        <span class="m-menu-title">خروج از حساب کاربری</span>
+                        <span class="m-menu-arrow">‹</span>
+                    </button>
+                </div>
+
+                <div class="mobile-about-box">
+                    <p>سامانه مدیریت و پیاده‌سازی دروس مهندسی برق</p>
+                    <span>نسخه ۲.۴ همراه • ساخته شده برای پردازش سریع و امن</span>
+                </div>
+            </section>
+
+        </main>
+
+        <!-- Sticky Docked Mobile Audio Player (Used when Transcript is selected) -->
+        <div id="mobileAudioPlayerBar" class="mobile-audio-player hidden">
+            <div class="player-top-row">
+                <span id="playerAudioTitle" class="player-title">عنوان فایل صوتی</span>
+                <span id="playerTimeDisplay" class="player-time">۰۰:۰۰ / ۰۰:۰۰</span>
+            </div>
+            
+            <div class="player-seek-row">
+                <input type="range" id="playerSeekBar" min="0" max="100" value="0" class="mobile-range-slider">
+            </div>
+
+            <div class="player-controls-row">
+                <button type="button" id="btnPlayerSpeed" class="btn-player-speed" title="تغییر سرعت پخش">1x</button>
+                <button type="button" id="btnPlayerSkipBack" class="btn-player-jump" title="۱۰ ثانیه به عقب">↺ 10s</button>
+                <button type="button" id="btnPlayerPlayPause" class="btn-player-play">▶</button>
+                <button type="button" id="btnPlayerSkipForward" class="btn-player-jump" title="۱۰ ثانیه به جلو">10s ↻</button>
+                <button type="button" id="btnCloseAudioPlayer" class="btn-player-close" title="بستن پخش‌کننده">✕</button>
+            </div>
+        </div>
+
+        <!-- Floating Mobile Upload Pill (Positioned right above bottom nav) -->
+        <div id="mobileUploadPill" class="mobile-upload-pill hidden">
+            <span class="pill-icon">☁️</span>
+            <span id="mobileUploadPillText" class="pill-text">در حال بارگذاری ۲ فایل (۴۵٪)</span>
+            <span class="pill-arrow">▴</span>
+        </div>
+
+        <!-- Fixed Bottom Navigation Bar -->
+        <nav id="mobileBottomNav" class="mobile-bottom-nav">
+            <button type="button" class="b-nav-item active" data-target="paneSchedule">
+                <span class="b-nav-icon">📅</span>
+                <span class="b-nav-label">جلسات</span>
+            </button>
+            <button type="button" class="b-nav-item" data-target="paneUpload">
+                <span class="b-nav-icon">🎙️</span>
+                <span class="b-nav-label">بارگذاری</span>
+            </button>
+            <button type="button" class="b-nav-item" data-target="paneBatch">
+                <span class="b-nav-icon">⚡</span>
+                <span class="b-nav-label">پردازش</span>
+            </button>
+            <button type="button" class="b-nav-item" data-target="paneTranscripts">
+                <span class="b-nav-icon">📝</span>
+                <span class="b-nav-label">متن و صوت</span>
+            </button>
+            <button type="button" class="b-nav-item" data-target="paneMore">
+                <span class="b-nav-icon">⋯</span>
+                <span class="b-nav-label">بیشتر</span>
+            </button>
+        </nav>
+
+    </div>
+
+    <!-- Reusable Mobile Bottom Sheet Modal -->
+    <div id="mobileBottomSheet" class="bottom-sheet-backdrop hidden">
+        <div class="bottom-sheet-modal">
+            <div class="bottom-sheet-handle"></div>
+            <div class="bottom-sheet-header">
+                <h4 id="sheetTitle">عنوان پنجره</h4>
+                <button type="button" id="btnCloseSheet" class="btn-close-sheet">✕</button>
+            </div>
+            <div id="sheetBody" class="bottom-sheet-body"></div>
+        </div>
+    </div>
+
+    <!-- Upload Drawer Bottom Sheet for Mobile -->
+    <div id="mobileUploadSheet" class="bottom-sheet-backdrop hidden">
+        <div class="bottom-sheet-modal">
+            <div class="bottom-sheet-handle"></div>
+            <div class="bottom-sheet-header">
+                <div class="sheet-title-wrap">
+                    <h4>وضعیت بارگذاری فایل‌ها</h4>
+                    <span id="mobileUploadSummaryText" class="sheet-sub">در حال انتقال داده...</span>
+                </div>
+                <button type="button" id="btnCloseUploadSheet" class="btn-close-sheet">✕</button>
+            </div>
+            <div id="mobileUploadList" class="bottom-sheet-body upload-sheet-list"></div>
+            <div class="upload-sheet-footer">
+                <button type="button" id="btnMobileClearCompleted" class="btn-mobile-secondary btn-sm">پاکسازی تکمیل‌شده‌ها</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mobile Toast Notification Container -->
+    <div id="mobileToastContainer" class="mobile-toast-container"></div>
+
+    <script src="/static/js/upload_manager.js?v=2.4"></script>
+    <script src="/static/js/mobile.js?v=1.0"></script>
+</body>
+</html>
