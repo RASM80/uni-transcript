@@ -25,6 +25,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+import config_loader
 from bootstrap_lexicon import (
     MEMORY_FILE_PATH,
     atomic_save_json,
@@ -357,7 +358,14 @@ async def create_course(payload: Dict[str, Any]):
     """Creates a new academic course with timetable slots."""
     try:
         updated = add_course(payload)
-        return {"status": "created", "courses": updated.get("courses", [])}
+        courses = updated.get("courses", [])
+        if courses:
+            created = courses[-1]
+            config_loader.sync_course_to_configs(
+                created["id"],
+                created.get("title", created["id"]),
+            )
+        return {"status": "created", "courses": courses}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -367,14 +375,23 @@ async def edit_course(course_id: str, payload: Dict[str, Any]):
     """Updates course metadata and timetable slots."""
     try:
         updated = update_course(course_id, payload)
-        return {"status": "updated", "courses": updated.get("courses", [])}
+        courses = updated.get("courses", [])
+        target = next((c for c in courses if c.get("id") == course_id), None)
+        if target:
+            config_loader.sync_course_to_configs(
+                course_id,
+                target.get("title", course_id),
+            )
+        return {"status": "updated", "courses": courses}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.delete("/api/courses/{course_id}", dependencies=[Depends(require_auth)])
 async def remove_course(course_id: str):
-    """Deletes a course from the schedule."""
+    """Deletes a course from the schedule while preserving lexicon and config entries."""
+    if course_id.strip().lower() == "general":
+        raise HTTPException(status_code=400, detail="حذف درس عمومی مجاز نیست.")
     try:
         updated = delete_course(course_id)
         return {"status": "deleted", "courses": updated.get("courses", [])}
@@ -630,6 +647,13 @@ def broadcast_batch_event(task_id: str, event_data: dict, loop: Optional[asyncio
             total = task.get("total_chunks", 0)
             if total > 0:
                 task["percent"] = min(98, max(5, int((task["chunks_done"] / total) * 100)))
+        elif stage == "chunk_failed":
+            cid = event_data.get("custom_id")
+            for c in task.get("chunks", []):
+                if c.get("custom_id") == cid:
+                    c["status"] = "failed"
+                    c["error"] = event_data.get("error")
+            task["stage"] = "transcribing"
         elif stage == "waiting_for_vpn":
             task["stage"] = "waiting_for_vpn"
         elif stage == "file_completed":
@@ -1317,7 +1341,7 @@ async def delete_audio_file(filename: str):
 @app.get("/api/lexicon/{course}", dependencies=[Depends(require_auth)])
 async def get_course_lexicon(course: str):
     """Fetches course technical vocabulary and active phonetic corrections."""
-    memory_data = load_lexicon_memory(MEMORY_FILE_PATH)
+    memory_data = load_lexicon_memory(config_loader.LEXICON_MEMORY_PATH)
     course_info = memory_data.get("courses", {}).get(course, {})
     return {
         "course": course,
@@ -1330,32 +1354,34 @@ async def get_course_lexicon(course: str):
 @app.post("/api/lexicon/{course}", dependencies=[Depends(require_auth)])
 async def update_course_lexicon(course: str, payload: Dict[str, Any]):
     """Adds a new technical term or phonetic correction rule."""
-    memory_data = load_lexicon_memory(MEMORY_FILE_PATH)
-    course_info = memory_data.setdefault("courses", {}).setdefault(course, {
-        "base_lexicon": [], "learned_corrections": {}, "provisional_corrections": {}
-    })
+    with config_loader._LEXICON_MUTEX:
+        lex_path = config_loader.LEXICON_MEMORY_PATH
+        memory_data = load_lexicon_memory(lex_path)
+        course_info = memory_data.setdefault("courses", {}).setdefault(course, {
+            "base_lexicon": [], "learned_corrections": {}, "provisional_corrections": {}
+        })
 
-    new_term = payload.get("new_term")
-    if new_term:
-        term_clean = str(new_term).strip()
-        if term_clean not in course_info["base_lexicon"]:
-            course_info["base_lexicon"].append(term_clean)
+        new_term = payload.get("new_term")
+        if new_term:
+            term_clean = str(new_term).strip()
+            if term_clean not in course_info["base_lexicon"]:
+                course_info["base_lexicon"].append(term_clean)
 
-    correction = payload.get("correction")
-    if correction and isinstance(correction, dict):
-        misheard = normalize_persian_text(str(correction.get("misheard", "")).strip())
-        corrected = normalize_persian_text(str(correction.get("corrected", "")).strip())
-        if misheard and corrected:
-            course_info["learned_corrections"][misheard] = {
-                "corrected": corrected,
-                "type": correction.get("type", "phonetic"),
-                "count": 5,
-                "status": "active",
-                "last_seen": datetime.date.today().isoformat(),
-                "lectures": ["manual_ui_entry"]
-            }
+        correction = payload.get("correction")
+        if correction and isinstance(correction, dict):
+            misheard = normalize_persian_text(str(correction.get("misheard", "")).strip())
+            corrected = normalize_persian_text(str(correction.get("corrected", "")).strip())
+            if misheard and corrected:
+                course_info["learned_corrections"][misheard] = {
+                    "corrected": corrected,
+                    "type": correction.get("type", "phonetic"),
+                    "count": 5,
+                    "status": "active",
+                    "last_seen": datetime.date.today().isoformat(),
+                    "lectures": ["manual_ui_entry"]
+                }
 
-    atomic_save_json(memory_data, MEMORY_FILE_PATH)
+        atomic_save_json(memory_data, lex_path)
     return {"status": "ok", "course": course}
 
 

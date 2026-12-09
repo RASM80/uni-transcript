@@ -110,7 +110,8 @@
     async function initAuth() {
         try {
             const res = await fetch("/api/auth/verify");
-            if (res.ok) {
+            const authData = res.ok ? await res.json() : {};
+            if (res.ok && authData.authenticated) {
                 showAppScreen();
                 loadInitialData();
             } else {
@@ -124,7 +125,8 @@
         if (loginForm) {
             loginForm.addEventListener("submit", async (e) => {
                 e.preventDefault();
-                const pin = document.getElementById("inputMobilePin").value.trim();
+                const pinInput = document.getElementById("inputMobilePin");
+                const pin = pinInput.value.trim();
                 const errBox = document.getElementById("mobileLoginError");
                 errBox.classList.add("hidden");
 
@@ -141,6 +143,7 @@
                         const err = await res.json();
                         errBox.textContent = err.detail || "رمز عبور اشتباه است.";
                         errBox.classList.remove("hidden");
+                        if (window.UIEffects) window.UIEffects.triggerShake(pinInput);
                     }
                 } catch {
                     errBox.textContent = "خطا در اتصال به سرور.";
@@ -159,6 +162,9 @@
     function showAppScreen() {
         document.getElementById("mobileLoginScreen").classList.add("hidden");
         document.getElementById("mobileAppScreen").classList.remove("hidden");
+        window.requestAnimationFrame(() => {
+            if (window.UIEffects) window.UIEffects.syncIndicators();
+        });
     }
 
     function loadInitialData() {
@@ -184,6 +190,10 @@
                 document.querySelectorAll(".mobile-pane").forEach(p => p.classList.remove("active"));
                 const activePane = document.getElementById(targetPane);
                 if (activePane) activePane.classList.add("active");
+
+                if (window.UIEffects) {
+                    window.requestAnimationFrame(() => window.UIEffects.syncIndicators());
+                }
 
                 if (targetPane === "paneBatch") {
                     loadBatchStatus();
@@ -243,8 +253,9 @@
         const alertBanner = document.getElementById("mobileIranAlert");
 
         try {
-            const res = await apiFetch("/api/geo/check");
-            const data = await res.json();
+            const res = await apiFetch("/api/status");
+            const payload = await res.json();
+            const data = payload.geo || {};
             if (data.is_iran) {
                 pill.className = "mobile-status-pill iran";
                 text.textContent = "تحریم (IR)";
@@ -284,8 +295,13 @@
     function renderScheduleFilters() {
         if (!currentScheduleData) return;
         const todayDateEl = document.getElementById("mobileTodayDate");
-        if (todayDateEl && currentScheduleData.today_jalali) {
-            todayDateEl.textContent = `${currentScheduleData.today_day_name} ${toPersianDigits(currentScheduleData.today_jalali)}`;
+        if (todayDateEl) {
+            const todaySess = (currentScheduleData.sessions || []).find(s => s.is_today);
+            if (todaySess) {
+                todayDateEl.textContent = `${todaySess.day_name} ${toPersianDigits(todaySess.jalali_formatted || todaySess.jalali_date)}`;
+            } else if (currentScheduleData.semester && currentScheduleData.semester.name) {
+                todayDateEl.textContent = currentScheduleData.semester.name;
+            }
         }
 
         const courseSelect = document.getElementById("selectMobileScheduleCourse");
@@ -341,36 +357,41 @@
             return;
         }
 
-        container.innerHTML = filtered.map(s => {
+        container.innerHTML = filtered.map((s, idx) => {
             let badgeClass = "missing";
-            let stateLabel = "❌ بدون صوت";
+            let stateLabel = `${window.icon("x-circle", "ui-icon-sm")}<span>بدون صوت</span>`;
             if (s.state === "Recorded & Transcribed") {
                 badgeClass = "transcribed";
-                stateLabel = "✅ پیاده‌شده";
+                stateLabel = `${window.icon("check-circle", "ui-icon-sm")}<span>پیاده‌شده</span>`;
             } else if (s.state === "Cancelled / Off") {
                 badgeClass = "cancelled";
-                stateLabel = "⛔ تعطیل";
+                stateLabel = `${window.icon("ban", "ui-icon-sm")}<span>تعطیل</span>`;
             } else if (s.state === "Pending Processing") {
-                badgeClass = "missing";
-                stateLabel = "⏳ در انتظار پردازش";
+                badgeClass = "pending";
+                stateLabel = `${window.icon("clock", "ui-icon-sm")}<span>در انتظار پردازش</span>`;
             }
 
             const todayClass = s.is_today ? "is-today" : "";
-            const todayBadge = s.is_today ? `<span style="color:var(--accent-primary);font-weight:700;">[🔔 امروز] </span>` : "";
+            const todayBadge = s.is_today
+                ? `<span class="m-today-pill">${window.icon("bell", "ui-icon-sm")} امروز</span>`
+                : "";
+
+            const timeRange = (s.start_time && s.end_time) ? `${s.start_time} - ${s.end_time}` : (s.start_time || "نامشخص");
+            const instructorLabel = s.instructor || "استاد نامشخص";
 
             const audioCount = s.audio_files && s.audio_files.length > 0 ?
-                `<div class="session-card-audio">🎙️ ${toPersianDigits(s.audio_files.length)} فایل صوتی</div>` : "";
+                `<div class="session-card-audio">${window.icon("file-audio", "ui-icon-sm")}<span>${toPersianDigits(s.audio_files.length)} فایل صوتی</span></div>` : "";
 
             return `
-                <div class="m-session-card ${todayClass}" data-session-key="${s.course_id}:${s.jalali_date}">
+                <div class="m-session-card stagger-item ${todayClass}" style="--i:${idx}; border-right-color: ${s.course_color || 'var(--accent-indigo)'};" data-session-key="${escapeHtml(s.course_id)}:${escapeHtml(s.jalali_date)}">
                     <div class="session-card-header">
-                        <span class="session-card-course">${todayBadge}${s.course_title}</span>
+                        <span class="session-card-course">${todayBadge}${escapeHtml(s.course_title)}</span>
                         <span class="session-status-badge ${badgeClass}">${stateLabel}</span>
                     </div>
-                    <div class="session-card-details">
-                        <span>📅 ${s.day_name} ${toPersianDigits(s.jalali_formatted)}</span>
-                        <span>⏰ ${toPersianDigits(s.time_slot)}</span>
-                        <span>🏛️ ${s.room || "دانشکده"}</span>
+                    <div class="session-card-details tabular-nums">
+                        <span>${window.icon("calendar", "ui-icon-sm")} ${escapeHtml(s.day_name || "")} ${toPersianDigits(s.jalali_formatted || s.jalali_date || "")}</span>
+                        <span>${window.icon("clock", "ui-icon-sm")} ${toPersianDigits(timeRange)}</span>
+                        <span>${window.icon("graduation-cap", "ui-icon-sm")} ${escapeHtml(instructorLabel)}</span>
                     </div>
                     ${audioCount}
                 </div>
@@ -395,45 +416,47 @@
                 if (ad.is_transcribed) {
                     const m = ad.model_display || ad.model || "Gemini";
                     const dt = ad.completed_at_jalali ? toPersianDigits(ad.completed_at_jalali) : "";
-                    badge = `<span style="font-size:10px; color:#10b981; background:rgba(16,185,129,0.15); padding:2px 6px; border-radius:4px; display:inline-block; margin-top:2px;">✅ پیاده‌شده (${m} - ${dt})</span>`;
+                    badge = `<span class="m-audio-badge m-audio-badge-ok">${window.icon("check-circle", "ui-icon-sm")} پیاده‌شده (${escapeHtml(m)}${dt ? " - " + dt : ""})</span>`;
                 } else {
-                    badge = `<span style="font-size:10px; color:#f59e0b; background:rgba(245,158,11,0.15); padding:2px 6px; border-radius:4px; display:inline-block; margin-top:2px;">⏳ در انتظار پیاده‌سازی</span>`;
+                    badge = `<span class="m-audio-badge m-audio-badge-pending">${window.icon("clock", "ui-icon-sm")} در انتظار پیاده‌سازی</span>`;
                 }
                 return `
                     <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border-subtle);">
                         <div style="display:flex; flex-direction:column;">
-                            <span style="direction:ltr;font-weight:600;font-size:12px;">${escapeHtml(ad.filename)}</span>
+                            <span class="ltr-mono" style="font-weight:600;font-size:12px;">${escapeHtml(ad.filename)}</span>
                             ${badge}
                         </div>
-                        <button type="button" class="btn-unlink-audio btn-mobile-secondary btn-sm" data-course="${s.course_id}" data-date="${s.jalali_date}" data-file="${escapeHtml(ad.filename)}">قطع اتصال</button>
+                        <button type="button" class="btn-unlink-audio btn-mobile-secondary btn-sm" data-course="${escapeHtml(s.course_id)}" data-date="${escapeHtml(s.jalali_date)}" data-file="${escapeHtml(ad.filename)}">قطع اتصال</button>
                     </div>
                 `;
             }).join("");
         } else if (s.audio_files && s.audio_files.length > 0) {
             audioListHtml = s.audio_files.map(f => `
                 <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border-subtle);">
-                    <span style="direction:ltr;font-weight:600;font-size:12px;">${escapeHtml(f)}</span>
-                    <button type="button" class="btn-unlink-audio btn-mobile-secondary btn-sm" data-course="${s.course_id}" data-date="${s.jalali_date}" data-file="${escapeHtml(f)}">قطع اتصال</button>
+                    <span class="ltr-mono" style="font-weight:600;font-size:12px;">${escapeHtml(f)}</span>
+                    <button type="button" class="btn-unlink-audio btn-mobile-secondary btn-sm" data-course="${escapeHtml(s.course_id)}" data-date="${escapeHtml(s.jalali_date)}" data-file="${escapeHtml(f)}">قطع اتصال</button>
                 </div>
             `).join("");
         }
 
         const transcriptBtn = s.state === "Recorded & Transcribed" ? `
             <button type="button" id="btnGoToTranscript" class="btn-mobile-primary btn-block" style="margin-top:12px;">
-                📝 مشاهده متن و پخش صوت
+                ${window.icon("file-text")}
+                <span>مشاهده متن و پخش صوت</span>
             </button>
         ` : "";
 
         const cancelToggleLabel = s.state === "Cancelled / Off" ? "فعال کردن مجدد جلسه (لغو تعطیلی)" : "ثبت به عنوان تعطیل یا لغو جلسه";
+        const timeRange = (s.start_time && s.end_time) ? `${s.start_time} - ${s.end_time}` : (s.start_time || "نامشخص");
 
         const content = `
             <div style="display:flex;flex-direction:column;gap:12px;">
                 <div>
-                    <h3 style="font-size:16px;font-weight:700;">${s.course_title}</h3>
-                    <p style="color:var(--text-muted);font-size:12px;">${s.day_name} ${toPersianDigits(s.jalali_formatted)} • ساعت ${toPersianDigits(s.time_slot)}</p>
+                    <h3 style="font-size:16px;font-weight:700;">${escapeHtml(s.course_title)}</h3>
+                    <p class="tabular-nums" style="color:var(--text-muted);font-size:12px;">${escapeHtml(s.day_name || "")} ${toPersianDigits(s.jalali_formatted || s.jalali_date || "")} • ساعت ${toPersianDigits(timeRange)}</p>
                 </div>
                 
-                <div style="background:var(--bg-card);padding:12px;border-radius:var(--radius-md);">
+                <div style="background:var(--bg-elevated);padding:12px;border-radius:var(--radius-md);border:1px solid var(--border-subtle);">
                     <strong style="display:block;margin-bottom:6px;font-size:12px;">فایل‌های صوتی متصل:</strong>
                     ${audioListHtml}
                 </div>
@@ -453,15 +476,20 @@
             btnCancel.onclick = async () => {
                 const isCancelled = s.state !== "Cancelled / Off";
                 try {
-                    await apiFetch("/api/sessions/toggle-cancel", {
+                    const res = await apiFetch("/api/schedule/override", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({
                             course_id: s.course_id,
                             date_jalali: s.jalali_date,
-                            is_cancelled: isCancelled
+                            is_cancelled: isCancelled,
+                            reason: "لغو شده از نسخه موبایل"
                         })
                     });
+                    if (!res.ok) {
+                        const errD = await res.json().catch(() => ({}));
+                        throw new Error(errD.detail || "خطا در تغییر وضعیت جلسه");
+                    }
                     showToast(isCancelled ? "جلسه به عنوان تعطیل علامت‌گذاری شد." : "جلسه مجدداً فعال شد.", "info");
                     closeBottomSheet();
                     fetchSchedule();
@@ -543,11 +571,11 @@
 
         sessionSelect.innerHTML = sessions.map(s => {
             let note = "";
-            if (s.state === "Missing Recording") note = " [❌ بدون صوت]";
-            else if (s.state === "Recorded & Transcribed") note = " [✅ پیاده‌شده]";
-            else if (s.is_today) note = " [🔔 امروز]";
+            if (s.state === "Missing Recording") note = " [بدون صوت]";
+            else if (s.state === "Recorded & Transcribed") note = " [پیاده‌شده]";
+            else if (s.is_today) note = " [امروز]";
             return `<option value="${s.jalali_date}">${s.jalali_formatted} (${s.day_name})${note}</option>`;
-        }).join("") + `<option value="custom">📅 ورود دستی تاریخ دیگر...</option>`;
+        }).join("") + `<option value="custom">ورود دستی تاریخ دیگر...</option>`;
 
         if (sessions.length > 0 && dateInput) {
             dateInput.value = sessions[0].jalali_date;
@@ -760,7 +788,10 @@
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({ audio_files: audioQueue })
                     });
-                    const data = await res.json();
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                        throw new Error(data.detail || "خطا در ارسال صف پردازش ابری");
+                    }
                     showToast(data.message || "پردازش ابری با موفقیت آغاز شد.", "success");
                     localStorage.setItem("uni_batch_queue", JSON.stringify([]));
                     loadBatchStatus();
@@ -768,7 +799,7 @@
                     showToast(`خطا: ${e.message}`, "danger");
                 } finally {
                     btnStart.disabled = false;
-                    btnStart.textContent = "⚡ شروع پردازش فایل‌های آماده";
+                    btnStart.innerHTML = `${window.icon("zap")}<span>شروع پردازش فایل‌های آماده</span>`;
                 }
             });
         }
@@ -793,35 +824,52 @@
 
     async function loadBatchStatus() {
         try {
-            const res = await apiFetch("/api/batch/status");
-            const data = await res.json();
-            document.getElementById("kpiMobileTotal").textContent = toPersianDigits(data.total_jobs || 0);
-            document.getElementById("kpiMobileActive").textContent = toPersianDigits(data.active_jobs || 0);
-            document.getElementById("kpiMobileSuccess").textContent = toPersianDigits(data.succeeded_chunks || 0);
+            const [jobsRes, activeRes] = await Promise.all([
+                apiFetch("/api/batch/jobs"),
+                apiFetch("/api/batch/active-task")
+            ]);
+            const jobsData = jobsRes.ok ? await jobsRes.json() : { jobs: [] };
+            const activeData = activeRes.ok ? await activeRes.json() : { active: false };
+            const jobs = jobsData.jobs || [];
+
+            const totalJobs = jobs.length;
+            const activeJobs = (activeData.active ? 1 : 0) + jobs.filter(j => {
+                const st = String(j.state || "");
+                return st.includes("PENDING") || st.includes("RUNNING");
+            }).length;
+            const succeededChunks = jobs.reduce((acc, j) => acc + ((j.summary && j.summary.succeeded_items) || 0), 0);
+
+            document.getElementById("kpiMobileTotal").textContent = toPersianDigits(totalJobs);
+            document.getElementById("kpiMobileActive").textContent = toPersianDigits(activeJobs);
+            document.getElementById("kpiMobileSuccess").textContent = toPersianDigits(succeededChunks);
 
             const list = document.getElementById("mobileBatchJobsList");
             if (!list) return;
 
-            const tasks = data.recent_tasks || [];
-            if (tasks.length === 0) {
+            if (jobs.length === 0) {
                 list.innerHTML = `<div class="mobile-loading-spinner">هیچ پردازش ابری در حال حاضر ثبت نشده است.</div>`;
                 return;
             }
 
-            list.innerHTML = tasks.map(t => {
+            list.innerHTML = jobs.slice(0, 15).map((t, idx) => {
+                const st = String(t.state || "");
                 let badge = `<span class="upload-task-badge badge-uploading">در حال پردازش</span>`;
-                if (t.state === "SUCCEEDED") badge = `<span class="upload-task-badge badge-completed">موفق</span>`;
-                else if (t.state === "FAILED") badge = `<span class="upload-task-badge badge-error">خطا</span>`;
+                if (st.includes("SUCCEEDED")) badge = `<span class="upload-task-badge badge-completed">موفق</span>`;
+                else if (st.includes("FAILED") || st.includes("CANCELLED")) badge = `<span class="upload-task-badge badge-error">خطا</span>`;
+
+                const summary = t.summary || {};
+                const title = (t.stems && t.stems.length > 0) ? t.stems.join(", ") : (t.job_id || "وظیفه");
 
                 return `
-                    <div class="m-batch-item">
-                        <div style="display:flex;justify-content:space-between;align-items:center;">
-                            <strong style="font-size:13px;direction:ltr;">${t.stem || t.task_id}</strong>
+                    <div class="m-batch-item stagger-item" style="--i:${idx};">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                            <strong class="ltr-mono" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(title)}</strong>
                             ${badge}
                         </div>
-                        <div style="font-size:11px;color:var(--text-muted);">
-                            <span>مدل: ${t.model || "Gemini Flash"}</span> •
-                            <span>پیشرفت: ${toPersianDigits(t.completed_chunks || 0)} / ${toPersianDigits(t.total_chunks || 1)} قطعه</span>
+                        <div class="tabular-nums" style="font-size:11px;color:var(--text-muted);display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+                            <span>مدل: <span class="ltr-mono">${escapeHtml(t.model || "Gemini Flash")}</span></span>
+                            <span>•</span>
+                            <span>پیشرفت: ${toPersianDigits(summary.succeeded_items || 0)} / ${toPersianDigits(summary.total_items || 1)} قطعه</span>
                         </div>
                     </div>
                 `;
@@ -1025,19 +1073,19 @@
             // Populate metadata chips
             if (metaRow && data.metadata) {
                 metaRow.classList.remove("hidden");
-                if (mModel) mModel.textContent = `🤖 ${data.metadata.model_display || data.metadata.model || 'Gemini'}`;
-                if (mDate) mDate.textContent = `📅 ${toPersianDigits(data.metadata.completed_at_jalali_date || '')}`;
-                if (mWords) mWords.textContent = `📝 ${toPersianDigits((data.metadata.word_count || 0).toLocaleString())} کلمه`;
+                if (mModel) mModel.innerHTML = `${window.icon("cpu", "ui-icon-sm")} <span>${escapeHtml(data.metadata.model_display || data.metadata.model || "Gemini")}</span>`;
+                if (mDate) mDate.innerHTML = `${window.icon("calendar", "ui-icon-sm")} <span class="tabular-nums">${toPersianDigits(data.metadata.completed_at_jalali_date || "")}</span>`;
+                if (mWords) mWords.innerHTML = `${window.icon("file-text", "ui-icon-sm")} <span class="tabular-nums">${toPersianDigits((data.metadata.word_count || 0).toLocaleString())} کلمه</span>`;
             }
 
             // Convert [HH:MM:SS] to interactive timestamp badges
             const formatted = rawText.replace(/\[(\d{2}:\d{2}:\d{2})\]/g, (match, time) => {
                 const parts = time.split(":").map(Number);
                 const seconds = parts[0] * 3600 + parts[1] * 60 + parts[2];
-                return `<span class="transcript-timestamp" data-seconds="${seconds}">[${toPersianDigits(time)}]</span>`;
+                return `<span class="transcript-timestamp ltr-mono" data-seconds="${seconds}">[${toPersianDigits(time)}]</span>`;
             });
 
-            body.innerHTML = formatted.split("\n\n").map(para => `<p style="margin-bottom:12px;">${para.replace(/\n/g, "<br>")}</p>`).join("");
+            body.innerHTML = formatted.split("\n\n").map(para => `<p style="margin-bottom:14px;">${para.replace(/\n/g, "<br>")}</p>`).join("");
 
             // Wire timestamp scrubbing
             body.querySelectorAll(".transcript-timestamp").forEach(el => {
@@ -1046,23 +1094,39 @@
                     if (!isNaN(sec) && currentAudioElement) {
                         currentAudioElement.currentTime = sec;
                         currentAudioElement.play();
-                        document.getElementById("btnPlayerPlayPause").textContent = "⏸";
+                        const pBtn = document.getElementById("btnPlayerPlayPause");
+                        if (pBtn) pBtn.innerHTML = window.icon("pause");
                     }
                 });
             });
 
-            // Initialize docked audio player if audio file matches
-            const audioName = data.audio_filename || `${cleanStem}.m4a`;
-            initMobileAudioPlayer(audioName);
+            // Initialize docked audio player ONLY if audio exists on server
+            if (data.has_audio && data.audio_filename) {
+                initMobileAudioPlayer(data.audio_filename);
+            } else {
+                hideMobileAudioPlayer();
+            }
 
         } catch (e) {
-            body.innerHTML = `<div class="transcript-placeholder">خطا در دریافت متن: ${e.message}</div>`;
+            body.innerHTML = `<div class="transcript-placeholder">خطا در دریافت متن: ${escapeHtml(e.message)}</div>`;
         }
+    }
+
+    function hideMobileAudioPlayer() {
+        if (currentAudioElement) {
+            currentAudioElement.pause();
+            currentAudioElement = null;
+        }
+        const playerBar = document.getElementById("mobileAudioPlayerBar");
+        if (playerBar) playerBar.classList.add("hidden");
+        const appWrap = document.getElementById("mobileAppScreen");
+        if (appWrap) appWrap.classList.remove("has-audio-player");
     }
 
     function initMobileAudioPlayer(filename) {
         const playerBar = document.getElementById("mobileAudioPlayerBar");
         const titleEl = document.getElementById("playerAudioTitle");
+        const appWrap = document.getElementById("mobileAppScreen");
 
         if (currentAudioElement) {
             currentAudioElement.pause();
@@ -1072,12 +1136,14 @@
         currentAudioFilename = filename;
         titleEl.textContent = filename;
         playerBar.classList.remove("hidden");
+        if (appWrap) appWrap.classList.add("has-audio-player");
 
         currentAudioElement = new Audio(`/api/audio/${encodeURIComponent(filename)}`);
 
         const seekBar = document.getElementById("playerSeekBar");
         const timeDisplay = document.getElementById("playerTimeDisplay");
         const playBtn = document.getElementById("btnPlayerPlayPause");
+        if (playBtn) playBtn.innerHTML = window.icon("play");
 
         currentAudioElement.addEventListener("timeupdate", () => {
             if (currentAudioElement.duration) {
@@ -1088,7 +1154,7 @@
         });
 
         currentAudioElement.addEventListener("ended", () => {
-            playBtn.textContent = "▶";
+            if (playBtn) playBtn.innerHTML = window.icon("play");
         });
     }
 
@@ -1104,10 +1170,10 @@
             if (!currentAudioElement) return;
             if (currentAudioElement.paused) {
                 currentAudioElement.play();
-                playBtn.textContent = "⏸";
+                playBtn.innerHTML = window.icon("pause");
             } else {
                 currentAudioElement.pause();
-                playBtn.textContent = "▶";
+                playBtn.innerHTML = window.icon("play");
             }
         });
 
@@ -1133,11 +1199,7 @@
         });
 
         closeBtn.addEventListener("click", () => {
-            if (currentAudioElement) {
-                currentAudioElement.pause();
-                currentAudioElement = null;
-            }
-            document.getElementById("mobileAudioPlayerBar").classList.add("hidden");
+            hideMobileAudioPlayer();
         });
     }
 
@@ -1251,18 +1313,65 @@
         if (btnLexicon) {
             btnLexicon.addEventListener("click", async () => {
                 try {
-                    const res = await apiFetch("/api/lexicon/power");
-                    const data = await res.json();
-                    const words = data.base_lexicon || [];
-                    const html = `
-                        <div>
-                            <p style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">اصطلاحات تخصصی درس الکترونیک قدرت در حافظه پایپ‌لاین:</p>
-                            <div style="display:flex;flex-wrap:wrap;gap:6px;max-height:50dvh;overflow-y:auto;">
-                                ${words.map(w => `<span style="background:var(--bg-card);padding:4px 8px;border-radius:var(--radius-sm);font-size:11px;">${w}</span>`).join("")}
+                    let courses = (currentScheduleData && currentScheduleData.courses) ? [...currentScheduleData.courses] : [];
+                    if (courses.length === 0) {
+                        const cRes = await apiFetch("/api/courses");
+                        if (cRes.ok) {
+                            const cData = await cRes.json();
+                            courses = cData.courses || [];
+                        }
+                    }
+                    if (!courses.some(c => c.id === "general")) {
+                        courses.push({ id: "general", title: "عمومی (General)" });
+                    }
+
+                    const optionsHtml = courses.map(c =>
+                        `<option value="${escapeHtml(c.id)}">${escapeHtml(c.title || c.id)}</option>`
+                    ).join("");
+
+                    const shellHtml = `
+                        <div style="display:flex;flex-direction:column;gap:12px;">
+                            <div>
+                                <label for="mobileLexiconCourseSelect" style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:6px;">انتخاب درس:</label>
+                                <select id="mobileLexiconCourseSelect" class="mobile-select">${optionsHtml}</select>
+                            </div>
+                            <div id="mobileLexiconTermsBox" style="max-height:48dvh;overflow-y:auto;">
+                                <div class="mobile-loading-spinner">در حال بارگذاری واژه‌نامه...</div>
                             </div>
                         </div>
                     `;
-                    openBottomSheet("واژه‌نامه تخصصی درس", html);
+                    openBottomSheet("واژه‌نامه تخصصی دروس", shellHtml);
+
+                    const loadSelectedCourseLexicon = async (courseId) => {
+                        const box = document.getElementById("mobileLexiconTermsBox");
+                        if (!box) return;
+                        box.innerHTML = `<div class="mobile-loading-spinner">در حال بارگذاری...</div>`;
+                        try {
+                            const res = await apiFetch(`/api/lexicon/${encodeURIComponent(courseId)}`);
+                            const data = await res.json();
+                            const words = data.base_lexicon || [];
+                            const rules = data.learned_corrections || {};
+                            const ruleKeys = Object.keys(rules);
+
+                            const wordsHtml = words.length > 0
+                                ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">${words.map(w => `<span class="m-lexicon-tag">${escapeHtml(w)}</span>`).join("")}</div>`
+                                : `<p style="font-size:12px;color:var(--text-muted);">واژه پایه‌ای برای این درس ثبت نشده است.</p>`;
+
+                            const rulesHtml = ruleKeys.length > 0
+                                ? `<div style="margin-top:14px;"><strong style="font-size:12px;display:block;margin-bottom:6px;">اصلاحات آوایی (${toPersianDigits(ruleKeys.length)}):</strong><div style="display:flex;flex-direction:column;gap:6px;">${ruleKeys.slice(0, 30).map(k => `<div style="display:flex;justify-content:space-between;font-size:12px;background:var(--bg-elevated);padding:6px 10px;border-radius:var(--radius-sm);"><span style="color:var(--danger);text-decoration:line-through;">${escapeHtml(k)}</span><span style="color:var(--success);font-weight:600;">${escapeHtml(rules[k].corrected || "")}</span></div>`).join("")}</div></div>`
+                                : "";
+
+                            box.innerHTML = wordsHtml + rulesHtml;
+                        } catch (err) {
+                            box.innerHTML = `<p style="font-size:12px;color:var(--danger);">خطا: ${escapeHtml(err.message)}</p>`;
+                        }
+                    };
+
+                    const sel = document.getElementById("mobileLexiconCourseSelect");
+                    if (sel) {
+                        sel.addEventListener("change", () => loadSelectedCourseLexicon(sel.value));
+                        loadSelectedCourseLexicon(sel.value);
+                    }
                 } catch (e) {
                     showToast(`خطا: ${e.message}`, "danger");
                 }
@@ -1273,16 +1382,21 @@
         if (btnGeo) {
             btnGeo.addEventListener("click", async () => {
                 try {
-                    const res = await apiFetch("/api/geo/check");
-                    const d = await res.json();
+                    const res = await apiFetch("/api/status");
+                    const payload = await res.json();
+                    const d = payload.geo || {};
                     const isIran = d.is_iran ? "بله (مسدود)" : "خیر (مجاز)";
+                    const reachable = d.status === "ok" && !d.is_iran;
+                    const reachBadge = reachable
+                        ? `<span style="color:var(--success);font-weight:600;">${window.icon("check-circle", "ui-icon-sm")} برقرار</span>`
+                        : `<span style="color:var(--danger);font-weight:600;">${window.icon("x-circle", "ui-icon-sm")} قطع</span>`;
                     const html = `
                         <div style="display:flex;flex-direction:column;gap:12px;">
-                            <div style="background:var(--bg-card);padding:14px;border-radius:var(--radius-md);">
-                                <p><strong>آی‌پی:</strong> ${d.ip || "نامشخص"}</p>
-                                <p><strong>کشور:</strong> ${d.country || "نامشخص"}</p>
+                            <div style="background:var(--bg-elevated);padding:14px;border-radius:var(--radius-md);border:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:8px;font-size:13px;">
+                                <p><strong>آی‌پی:</strong> <span class="ltr-mono">${escapeHtml(d.ip || "نامشخص")}</span></p>
+                                <p><strong>کشور:</strong> ${escapeHtml(d.country || "نامشخص")}</p>
                                 <p><strong>شناسایی ایران:</strong> ${isIran}</p>
-                                <p><strong>وضعیت ارتباط با گوگل:</strong> ${d.google_reachable ? "✅ برقرار" : "❌ قطع"}</p>
+                                <p><strong>وضعیت ارتباط با گوگل:</strong> ${reachBadge}</p>
                             </div>
                             <p style="font-size:12px;color:var(--text-muted);">
                                 اگر اتصال به گوگل قطع است، لطفاً نرم‌افزار ضدتحریم یا VPN خود را روی سیستم لپ‌تاپ یا گوشی بررسی نمایید.

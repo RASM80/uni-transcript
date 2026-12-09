@@ -3,8 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#090b10">
     <title>مدیریت و پیاده‌سازی دروس دانشگاهی | Uni-Transcript</title>
-    <link rel="stylesheet" href="/static/css/style.css?v=2.3">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%236366f1'/%3E%3Cstop offset='100%25' stop-color='%233b82f6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M6 16h2M10 11v10M14 7v18M18 10v12M22 12v8M26 16h-2' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+    <script>(function(){try{var t=localStorage.getItem("uni_theme")||"dark";document.documentElement.setAttribute("data-theme",t==="light"?"light":"dark");}catch(e){document.documentElement.setAttribute("data-theme","dark");}})();</script>
+    <link rel="stylesheet" href="/static/css/tokens.css?v=3.0">
+    <link rel="stylesheet" href="/static/css/style.css?v=3.0">
 </head>
 <body>
 
@@ -12,8 +16,11 @@
     <div id="loginScreen" class="login-screen-wrapper">
         <div class="login-card-box">
             <div class="login-brand-header">
+                <div class="brand-emblem" aria-hidden="true">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h2"/><path d="M6 8v8"/><path d="M10 4v16"/><path d="M14 7v10"/><path d="M18 9v6"/><path d="M22 12h-2"/></svg>
+                </div>
                 <h1>Uni-Transcript</h1>
-                <p class="login-sub">سامانه پیاده‌سازی دروس</p>
+                <p class="login-sub">استودیو هوشمند پیاده‌سازی و مدیریت دروس دانشگاهی</p>
             </div>
             
             <div class="login-body">
@@ -22,10 +29,13 @@
                 <form id="formMainLogin">
                     <div class="form-group">
                         <label for="inputMainPin">رمز عبور (PIN)</label>
-                        <input type="password" id="inputMainPin" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="••••••" class="form-control text-center login-pin-field" autofocus required autocomplete="current-password">
+                        <input type="password" id="inputMainPin" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="••••••" class="form-control text-center login-pin-field tabular-nums" autofocus required autocomplete="current-password">
                     </div>
                     <div id="loginMainError" class="alert-danger-box hidden"></div>
-                    <button type="submit" id="btnLoginMainSubmit" class="btn-primary btn-block btn-login-submit">ورود به سامانه</button>
+                    <button type="submit" id="btnLoginMainSubmit" class="btn-primary btn-block btn-login-submit">
+                        <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                        <span>ورود به سامانه</span>
+                    </button>
                 </form>
             </div>
         </div>
@@ -37,9 +47,12 @@
         <!-- Top Navigation & Status Bar -->
         <header class="app-header">
             <div class="header-brand">
+                <div class="brand-emblem brand-emblem-sm" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h2"/><path d="M6 8v8"/><path d="M10 4v16"/><path d="M14 7v10"/><path d="M18 9v6"/><path d="M22 12h-2"/></svg>
+                </div>
                 <div class="brand-text">
                     <h1>Uni-Transcript</h1>
-                    <span id="todayDateShamsi" class="header-date">تقویم آموزشی دانشگاه</span>
+                    <span id="todayDateShamsi" class="header-date tabular-nums">تقویم آموزشی دانشگاه</span>
                 </div>
             </div>
 
@@ -50,21 +63,34 @@
                     <span id="geoText">بررسی اتصال</span>
                 </div>
 
-                <!-- Mobile View Switcher -->
-                <a href="/?view=mobile" class="btn-header" title="تغییر به نسخه بهینه‌سازی‌شده موبایل">نسخه موبایل</a>
-
                 <!-- Batch Cloud Queue Indicator -->
                 <button id="btnSyncBatch" class="btn-header" title="استعلام وضعیت کارهای در حال پردازش در گوگل">
+                    <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg>
                     <span id="batchQueueText">استعلام وضعیت ابری</span>
                 </button>
 
+                <!-- Theme Toggle -->
+                <button type="button" id="btnThemeToggle" class="btn-header btn-icon-only theme-toggle-btn" title="تغییر تم روشن/تیره" aria-label="تغییر تم"></button>
+
+                <!-- Mobile View Switcher -->
+                <a href="/?view=mobile" class="btn-header" title="تغییر به نسخه بهینه‌سازی‌شده موبایل">
+                    <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+                    <span>نسخه موبایل</span>
+                </a>
+
                 <!-- Logout Button -->
-                <button id="btnLogout" class="btn-header" title="خروج از حساب">خروج</button>
+                <button id="btnLogout" class="btn-header btn-header-danger" title="خروج از حساب">
+                    <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                    <span>خروج</span>
+                </button>
             </div>
         </header>
 
         <!-- Iran Geo-Guard Alert Banner -->
         <div id="iranGeoAlert" class="alert-banner alert-danger hidden">
+            <div class="alert-icon-wrap" aria-hidden="true">
+                <svg class="ui-icon ui-icon-lg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            </div>
             <div class="alert-content">
                 <strong>آی‌پی ایران شناسایی شد</strong>
                 <p>ارتباط مستقیم با سرورهای گوگل مسدود است. لطفاً پیش از ارسال، اتصال ابری خود را بررسی کنید.</p>
@@ -74,12 +100,31 @@
 
         <!-- Navigation Tabs -->
         <nav class="nav-tabs">
-            <button class="nav-tab active" data-tab="tabSchedule">برنامه هفتگی</button>
-            <button class="nav-tab" data-tab="tabCourses">مدیریت دروس</button>
-            <button class="nav-tab" data-tab="tabUpload">بارگذاری و فایل‌ها</button>
-            <button class="nav-tab" data-tab="tabBatch">پردازش ابری <span id="queueNavBadge" class="nav-counter hidden">(0)</span></button>
-            <button class="nav-tab" data-tab="tabTranscripts">متن و زیرنویس</button>
-            <button class="nav-tab" data-tab="tabLexicon">واژه‌نامه تخصصی</button>
+            <button class="nav-tab active" data-tab="tabSchedule">
+                <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg>
+                <span>برنامه هفتگی</span>
+            </button>
+            <button class="nav-tab" data-tab="tabCourses">
+                <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+                <span>مدیریت دروس</span>
+            </button>
+            <button class="nav-tab" data-tab="tabUpload">
+                <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="M12 12v9"/><path d="m16 16-4-4-4 4"/></svg>
+                <span>بارگذاری و فایل‌ها</span>
+            </button>
+            <button class="nav-tab" data-tab="tabBatch">
+                <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                <span>پردازش ابری</span>
+                <span id="queueNavBadge" class="nav-counter tabular-nums hidden">(0)</span>
+            </button>
+            <button class="nav-tab" data-tab="tabTranscripts">
+                <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                <span>متن و زیرنویس</span>
+            </button>
+            <button class="nav-tab" data-tab="tabLexicon">
+                <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+                <span>واژه‌نامه تخصصی</span>
+            </button>
         </nav>
 
         <!-- Main Content Area -->
@@ -112,7 +157,8 @@
                 <!-- Schedule Controls -->
                 <div class="schedule-controls-bar">
                     <div class="search-input-wrap flex-1">
-                        <input type="text" id="inputSearchSchedule" placeholder="جستجو در جلسات..." class="form-control">
+                        <svg class="ui-icon search-leading-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                        <input type="text" id="inputSearchSchedule" placeholder="جستجو در جلسات..." class="form-control has-leading-icon">
                     </div>
                     <div class="course-select-wrap">
                         <select id="selectScheduleCourseFilter" class="form-control select-inline">
@@ -186,6 +232,9 @@
 
                         <!-- Dropzone -->
                         <div id="dropzone" class="dropzone-area">
+                            <div class="dropzone-icon-wrap" aria-hidden="true">
+                                <svg class="ui-icon ui-icon-xl" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="M12 12v9"/><path d="m16 16-4-4-4 4"/></svg>
+                            </div>
                             <p class="dropzone-title">فایل صوتی را به اینجا بکشید یا انتخاب کنید</p>
                             <span class="dropzone-hint">پشتیبانی از فرمت‌های M4A, MP3, WAV, WebM, OGG (تا ۱۰ فایل در صف بدون مسدودی پنجره)</span>
                             <input type="file" id="fileInput" multiple accept="audio/*,.m4a,.mp3,.wav,.ogg,.webm,.opus,.flac" class="file-input-hidden">
@@ -255,42 +304,66 @@
                         <h2>مرکز پردازش ابری</h2>
                     </div>
                     <div class="toolbar-actions">
-                        <button type="button" id="btnBatchTopStart" class="btn-primary" title="شروع فرآیند پردازش دسته‌ای روی فایل‌های آماده">⚡ شروع پردازش فایل‌ها</button>
-                        <button type="button" id="btnBatchSyncAll" class="btn-secondary" title="استعلام آخرین وضعیت از سرورهای گوگل">🔄 استعلام وضعیت از گوگل</button>
-                        <button type="button" id="btnOpenBatchManifestModal" class="btn-secondary">مشاهده کَش گوگل</button>
+                        <button type="button" id="btnBatchTopStart" class="btn-primary" title="شروع فرآیند پردازش دسته‌ای روی فایل‌های آماده">
+                            <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                            <span>شروع پردازش فایل‌ها</span>
+                        </button>
+                        <button type="button" id="btnBatchSyncAll" class="btn-secondary" title="استعلام آخرین وضعیت از سرورهای گوگل">
+                            <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg>
+                            <span>استعلام وضعیت از گوگل</span>
+                        </button>
+                        <button type="button" id="btnOpenBatchManifestModal" class="btn-secondary">
+                            <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
+                            <span>مشاهده کَش گوگل</span>
+                        </button>
                     </div>
                 </div>
 
                 <!-- KPI Metrics Row -->
                 <div class="batch-kpi-grid">
                     <div class="kpi-card">
+                        <div class="kpi-icon-badge" aria-hidden="true">
+                            <svg class="ui-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                        </div>
                         <div class="kpi-content">
                             <span class="kpi-label">مجموع وظایف</span>
-                            <span id="kpiTotalBatchJobs" class="kpi-value">۰</span>
+                            <span id="kpiTotalBatchJobs" class="kpi-value tabular-nums">۰</span>
                         </div>
                     </div>
                     <div class="kpi-card kpi-card-warning">
+                        <div class="kpi-icon-badge" aria-hidden="true">
+                            <svg class="ui-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                        </div>
                         <div class="kpi-content">
                             <span class="kpi-label">در حال اجرا</span>
-                            <span id="kpiActiveBatchJobs" class="kpi-value">۰</span>
+                            <span id="kpiActiveBatchJobs" class="kpi-value tabular-nums">۰</span>
                         </div>
                     </div>
                     <div class="kpi-card kpi-card-success">
+                        <div class="kpi-icon-badge" aria-hidden="true">
+                            <svg class="ui-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                        </div>
                         <div class="kpi-content">
                             <span class="kpi-label">قطعات موفق</span>
-                            <span id="kpiSucceededChunks" class="kpi-value">۰</span>
+                            <span id="kpiSucceededChunks" class="kpi-value tabular-nums">۰</span>
                         </div>
                     </div>
                     <div class="kpi-card kpi-card-danger">
+                        <div class="kpi-icon-badge" aria-hidden="true">
+                            <svg class="ui-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                        </div>
                         <div class="kpi-content">
                             <span class="kpi-label">درخواست‌های ناموفق</span>
-                            <span id="kpiFailedChunks" class="kpi-value">۰</span>
+                            <span id="kpiFailedChunks" class="kpi-value tabular-nums">۰</span>
                         </div>
                     </div>
                     <div class="kpi-card kpi-card-info">
+                        <div class="kpi-icon-badge" aria-hidden="true">
+                            <svg class="ui-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
+                        </div>
                         <div class="kpi-content">
                             <span class="kpi-label">فایل‌های کَش‌شده</span>
-                            <span id="kpiCachedManifestFiles" class="kpi-value">۰</span>
+                            <span id="kpiCachedManifestFiles" class="kpi-value tabular-nums">۰</span>
                         </div>
                     </div>
                 </div>
@@ -324,8 +397,11 @@
 
                     <!-- Operational Fallback & Status Box -->
                     <div id="batchFallbackNotice" class="alert-banner alert-warning hidden" style="margin-bottom: 16px;">
+                        <div class="alert-icon-wrap" aria-hidden="true">
+                            <svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg>
+                        </div>
                         <div class="alert-content">
-                            <strong id="batchFallbackNoticeTitle">🔄 تغییر و انتقال خودکار مدل</strong>
+                            <strong id="batchFallbackNoticeTitle">تغییر و انتقال خودکار مدل</strong>
                             <p id="batchFallbackNoticeMessage"></p>
                         </div>
                     </div>
@@ -456,7 +532,9 @@
                     <div class="transcript-sidebar card">
                         <div class="sidebar-header">
                             <h3>جلسات پیاده‌سازی شده</h3>
-                            <button type="button" id="btnRefreshTranscripts" class="btn-secondary btn-sm" title="تازه‌سازی لیست">🔄</button>
+                            <button type="button" id="btnRefreshTranscripts" class="btn-secondary btn-sm btn-icon-only" title="تازه‌سازی لیست" aria-label="تازه‌سازی لیست">
+                                <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg>
+                            </button>
                         </div>
 
                         <!-- Search in Transcripts List -->
@@ -516,8 +594,11 @@
                         <!-- Audio Player (if audio file exists) -->
                         <div id="transcriptAudioPlayerContainer" class="transcript-audio-player-box hidden">
                             <div class="player-header">
-                                <span class="player-title">🎙️ پخش صوت ضبط‌شده کلاس</span>
-                                <span id="playerAudioFilename" class="player-filename"></span>
+                                <span class="player-title">
+                                    <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                                    <span>پخش صوت ضبط‌شده کلاس</span>
+                                </span>
+                                <span id="playerAudioFilename" class="player-filename ltr-mono"></span>
                             </div>
                             <audio id="transcriptAudioElement" controls preload="none" class="transcript-audio-player"></audio>
                         </div>
@@ -830,9 +911,13 @@
     <div id="uploadDrawer" class="upload-drawer hidden">
         <!-- Collapsed Floating Pill -->
         <div id="uploadDrawerPill" class="upload-drawer-pill hidden">
-            <span class="upload-pill-icon">☁️</span>
-            <span id="uploadPillText">بارگذاری ۲ فایل (۴۵٪)</span>
-            <button type="button" id="btnExpandUploadDrawer" class="btn-pill-toggle" title="نمایش جزئیات بارگذاری">▴</button>
+            <span class="upload-pill-icon" aria-hidden="true">
+                <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="M12 12v9"/><path d="m16 16-4-4-4 4"/></svg>
+            </span>
+            <span id="uploadPillText" class="tabular-nums">بارگذاری ۲ فایل (۴۵٪)</span>
+            <button type="button" id="btnExpandUploadDrawer" class="btn-pill-toggle" title="نمایش جزئیات بارگذاری" aria-label="باز کردن">
+                <svg class="ui-icon ui-icon-sm" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+            </button>
         </div>
 
         <!-- Expanded Drawer Panel -->
@@ -840,11 +925,15 @@
             <div class="upload-drawer-header">
                 <div class="upload-drawer-title-wrap">
                     <span class="upload-drawer-title">مدیریت بارگذاری فایل‌ها</span>
-                    <span id="uploadDrawerSummary" class="upload-drawer-summary">آماده</span>
+                    <span id="uploadDrawerSummary" class="upload-drawer-summary tabular-nums">آماده</span>
                 </div>
                 <div class="upload-drawer-controls">
-                    <button type="button" id="btnMinimizeUploadDrawer" class="btn-drawer-action" title="کوچک کردن">▾</button>
-                    <button type="button" id="btnCloseUploadDrawer" class="btn-drawer-action hidden" title="بستن">✕</button>
+                    <button type="button" id="btnMinimizeUploadDrawer" class="btn-drawer-action" title="کوچک کردن" aria-label="کوچک کردن">
+                        <svg class="ui-icon ui-icon-sm" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    </button>
+                    <button type="button" id="btnCloseUploadDrawer" class="btn-drawer-action hidden" title="بستن" aria-label="بستن">
+                        <svg class="ui-icon ui-icon-sm" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
                 </div>
             </div>
             <div id="uploadDrawerList" class="upload-drawer-list"></div>
@@ -858,7 +947,9 @@
     <!-- Toast Notification Container -->
     <div id="toastContainer" class="toast-container"></div>
 
-    <script src="/static/js/upload_manager.js?v=2.5"></script>
-    <script src="/static/js/app.js?v=2.5"></script>
+    <script src="/static/js/icons.js?v=3.0"></script>
+    <script src="/static/js/ui_effects.js?v=3.0"></script>
+    <script src="/static/js/upload_manager.js?v=3.0"></script>
+    <script src="/static/js/app.js?v=3.0"></script>
 </body>
 </html>

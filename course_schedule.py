@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import send2trash
 
 from bootstrap_lexicon import atomic_save_json
-from config_loader import load_courses_config
+from config_loader import COURSE_SCHEDULE_PATH, load_courses_config
 from jalali_utils import (
     format_jalali_date,
     get_current_jalali_date,
@@ -31,7 +31,7 @@ from jalali_utils import (
     to_persian_digits,
 )
 
-SCHEDULE_FILE_PATH = Path("course_schedule.json")
+SCHEDULE_FILE_PATH = COURSE_SCHEDULE_PATH
 _SCHEDULE_MUTEX = threading.Lock()
 
 
@@ -53,25 +53,68 @@ def get_default_course_schedule() -> dict:
     }
 
 
-def load_course_schedule(file_path: Path = SCHEDULE_FILE_PATH) -> dict:
+def load_course_schedule(file_path: Optional[Path] = None) -> dict:
     """Loads schedule from disk, seeding defaults if missing."""
-    if not file_path.exists():
+    resolved = file_path if file_path is not None else SCHEDULE_FILE_PATH
+    if not resolved.exists():
         data = get_default_course_schedule()
-        atomic_save_json(data, file_path)
+        atomic_save_json(data, resolved)
         return data
 
     try:
-        with open(file_path, "r", encoding="utf-8") as f:
+        with open(resolved, "r", encoding="utf-8") as f:
             return json.load(f)
     except Exception:
         data = get_default_course_schedule()
-        atomic_save_json(data, file_path)
+        atomic_save_json(data, resolved)
         return data
 
 
-def save_course_schedule(data: dict, file_path: Path = SCHEDULE_FILE_PATH) -> None:
+def save_course_schedule(data: dict, file_path: Optional[Path] = None) -> None:
     """Saves schedule safely to disk using atomic replacement."""
-    atomic_save_json(data, file_path)
+    resolved = file_path if file_path is not None else SCHEDULE_FILE_PATH
+    atomic_save_json(data, resolved)
+
+
+def find_linked_course_for_audio(filename: str, file_path: Optional[Path] = None) -> Optional[str]:
+    """
+    Read-only lookup checking whether an audio filename is linked to a course session
+    in `course_schedule.json` (`session_audio_links`). Never creates or writes files.
+    Uses exact match first, then case-insensitive fallback for Windows filenames.
+    """
+    if not filename:
+        return None
+    resolved = file_path if file_path is not None else SCHEDULE_FILE_PATH
+    if not resolved.exists():
+        return None
+
+    try:
+        with open(resolved, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        return None
+
+    links = data.get("session_audio_links", {})
+    if not isinstance(links, dict):
+        return None
+
+    target_name = Path(filename).name
+    target_lower = target_name.lower()
+
+    ci_match: Optional[str] = None
+    for session_key, files in links.items():
+        if not isinstance(files, list):
+            continue
+        course_id = str(session_key).split(":", 1)[0].strip()
+        if not course_id:
+            continue
+        for linked in files:
+            linked_name = Path(str(linked)).name
+            if linked_name == target_name:
+                return course_id
+            if ci_match is None and linked_name.lower() == target_lower:
+                ci_match = course_id
+    return ci_match
 
 
 def format_model_display_name(model_str: Optional[str]) -> str:
@@ -444,11 +487,12 @@ def link_audio_to_session(
     date_jalali: str,
     audio_filenames: List[str],
     replace: bool = False,
-    file_path: Path = SCHEDULE_FILE_PATH
+    file_path: Optional[Path] = None
 ) -> dict:
     """Links one or more audio files to a course session with thread safety."""
+    resolved = file_path if file_path is not None else SCHEDULE_FILE_PATH
     with _SCHEDULE_MUTEX:
-        data = load_course_schedule(file_path)
+        data = load_course_schedule(resolved)
         session_key = f"{course_id}:{date_jalali}"
         links = data.setdefault("session_audio_links", {})
         if replace:
@@ -459,7 +503,7 @@ def link_audio_to_session(
                 if f and f not in existing:
                     existing.append(f)
             links[session_key] = existing
-        save_course_schedule(data, file_path)
+        save_course_schedule(data, resolved)
         return data
 
 
@@ -467,28 +511,30 @@ def unlink_audio_from_session(
     course_id: str,
     date_jalali: str,
     audio_filename: str,
-    file_path: Path = SCHEDULE_FILE_PATH
+    file_path: Optional[Path] = None
 ) -> dict:
     """Unlinks a specific audio file from a course session with thread safety."""
+    resolved = file_path if file_path is not None else SCHEDULE_FILE_PATH
     with _SCHEDULE_MUTEX:
-        data = load_course_schedule(file_path)
+        data = load_course_schedule(resolved)
         session_key = f"{course_id}:{date_jalali}"
         links = data.setdefault("session_audio_links", {})
         if session_key in links:
             links[session_key] = [f for f in links[session_key] if f != audio_filename]
             if not links[session_key]:
                 del links[session_key]
-        save_course_schedule(data, file_path)
+        save_course_schedule(data, resolved)
         return data
 
 
 def get_audio_file_assignments(
     schedule_data: Optional[dict] = None,
-    file_path: Path = SCHEDULE_FILE_PATH
+    file_path: Optional[Path] = None
 ) -> Dict[str, List[dict]]:
     """Returns mapping of audio filename -> list of assigned session metadata."""
+    resolved = file_path if file_path is not None else SCHEDULE_FILE_PATH
     if schedule_data is None:
-        schedule_data = load_course_schedule(file_path)
+        schedule_data = load_course_schedule(resolved)
 
     courses_map = {c["id"]: c.get("title", c["id"]) for c in schedule_data.get("courses", [])}
     links = schedule_data.get("session_audio_links", {})
@@ -513,13 +559,14 @@ def get_audio_file_assignments(
 
 def add_course(
     course_dict: Dict[str, Any],
-    file_path: Path = SCHEDULE_FILE_PATH
+    file_path: Optional[Path] = None
 ) -> dict:
     """
     Adds a new course with weekly timetable slots to the schedule with thread safety.
     """
+    resolved = file_path if file_path is not None else SCHEDULE_FILE_PATH
     with _SCHEDULE_MUTEX:
-        data = load_course_schedule(file_path)
+        data = load_course_schedule(resolved)
         courses = data.setdefault("courses", [])
 
         raw_title = str(course_dict.get("title", "")).strip()
@@ -529,7 +576,7 @@ def add_course(
         course_id = str(course_dict.get("id", "")).strip().lower()
         if not course_id:
             # Generate safe slug based on count and timestamp
-            slug_seed = re.sub(r"[^\w\s-]", "", raw_title).strip().replace(" ", "_")
+            slug_seed = re.sub(r"[^\w\s-]", "", raw_title).strip().replace(" ", "_").lower()
             course_id = f"{slug_seed}_{int(datetime.datetime.now().timestamp())}" if slug_seed else f"course_{int(datetime.datetime.now().timestamp())}"
 
         if any(c.get("id") == course_id for c in courses):
@@ -563,20 +610,21 @@ def add_course(
         }
 
         courses.append(new_course)
-        save_course_schedule(data, file_path)
+        save_course_schedule(data, resolved)
         return data
 
 
 def update_course(
     course_id: str,
     course_dict: Dict[str, Any],
-    file_path: Path = SCHEDULE_FILE_PATH
+    file_path: Optional[Path] = None
 ) -> dict:
     """
     Updates an existing course metadata and timetable slots with thread safety.
     """
+    resolved = file_path if file_path is not None else SCHEDULE_FILE_PATH
     with _SCHEDULE_MUTEX:
-        data = load_course_schedule(file_path)
+        data = load_course_schedule(resolved)
         courses = data.get("courses", [])
 
         target = None
@@ -620,19 +668,20 @@ def update_course(
                     })
             target["slots"] = valid_slots
 
-        save_course_schedule(data, file_path)
+        save_course_schedule(data, resolved)
         return data
 
 
 def delete_course(
     course_id: str,
-    file_path: Path = SCHEDULE_FILE_PATH
+    file_path: Optional[Path] = None
 ) -> dict:
     """
     Deletes a course from the schedule with thread safety.
     """
+    resolved = file_path if file_path is not None else SCHEDULE_FILE_PATH
     with _SCHEDULE_MUTEX:
-        data = load_course_schedule(file_path)
+        data = load_course_schedule(resolved)
         courses = data.get("courses", [])
 
         orig_len = len(courses)
@@ -641,7 +690,7 @@ def delete_course(
             raise ValueError(f"درس با شناسه '{course_id}' یافت نشد.")
 
         data["courses"] = courses
-        save_course_schedule(data, file_path)
+        save_course_schedule(data, resolved)
         return data
 
 
@@ -650,21 +699,20 @@ def toggle_session_cancellation(
     date_jalali: str,
     is_cancelled: bool = True,
     reason: str = "تعطیل رسمی یا لغو کلاس",
-    file_path: Path = SCHEDULE_FILE_PATH
+    file_path: Optional[Path] = None
 ) -> dict:
     """Toggles session cancellation override with thread safety."""
+    resolved = file_path if file_path is not None else SCHEDULE_FILE_PATH
     with _SCHEDULE_MUTEX:
-        data = load_course_schedule(file_path)
+        data = load_course_schedule(resolved)
         session_key = f"{course_id}:{date_jalali}"
         overrides = data.setdefault("session_overrides", {})
         if is_cancelled:
             overrides[session_key] = {"status": "cancelled", "reason": reason}
         else:
             overrides.pop(session_key, None)
-        save_course_schedule(data, file_path)
+        save_course_schedule(data, resolved)
         return data
-    save_course_schedule(data, file_path)
-    return data
 
 
 def safe_recycle_audio_file(

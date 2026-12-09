@@ -6,23 +6,23 @@ Migrates domain dictionaries from transcribe.py, expands regex alternations,
 normalizes Persian codepoints, and initializes the two-tier memory store.
 """
 
-import json
-import os
 import re
 import sys
-import tempfile
 import unicodedata
-from pathlib import Path
 
-from config_loader import load_courses_config, load_prompts_config
+from config_loader import (
+    LEXICON_MEMORY_PATH as MEMORY_FILE_PATH,
+    _LEXICON_MUTEX,
+    atomic_save_json,
+    load_courses_config,
+    load_prompts_config,
+)
 
 # Ensure UTF-8 output on Windows
 if sys.stdout and hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 if sys.stderr and hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-
-MEMORY_FILE_PATH = Path("lexicon_memory.json")
 
 
 def normalize_persian_text(text: str) -> str:
@@ -82,28 +82,6 @@ def expand_regex_alternations(pattern_str: str) -> list[str]:
     # Otherwise treat as literal token
     cleaned = normalize_persian_text(cleaned)
     return [cleaned] if cleaned else []
-
-
-def atomic_save_json(data: dict, target_path: Path):
-    """
-    Writes JSON data atomically with Windows-safe file handling:
-    Closes the temporary file handle prior to calling os.replace.
-    """
-    target_path = Path(target_path)
-    parent_dir = target_path.parent
-    parent_dir.mkdir(parents=True, exist_ok=True)
-
-    with tempfile.NamedTemporaryFile("w", dir=parent_dir, delete=False, encoding="utf-8") as tf:
-        json.dump(data, tf, ensure_ascii=False, indent=2)
-        temp_path = Path(tf.name)
-
-    # Explicitly close before rename (prevents WinError 32 on Windows)
-    try:
-        os.replace(temp_path, target_path)
-    except Exception:
-        if temp_path.exists():
-            temp_path.unlink()
-        raise
 
 
 def get_default_seed_memory() -> dict:

@@ -265,6 +265,100 @@ class TestServerAuthAndEndpoints(unittest.TestCase):
         })
         self.assertEqual(res_unlink.status_code, 200)
 
+    def test_courses_crud_syncs_configs_and_preserves_on_delete(self):
+        from unittest.mock import patch
+        import config_loader
+        import course_schedule
+
+        res_login = self.client.post("/api/auth/login", json={"pin": "123456"})
+        token = res_login.json()["token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            sched_path = tmp / "course_schedule.json"
+            courses_path = tmp / "courses_config.json"
+            lexicon_path = tmp / "lexicon_memory.json"
+
+            save_course_schedule({
+                "version": "1.0",
+                "semester": {"name": "تست", "start_date": "1405-07-01", "end_date": "1405-10-30"},
+                "courses": [],
+                "session_overrides": {},
+                "session_audio_links": {}
+            }, sched_path)
+            config_loader.atomic_save_json({
+                "version": "1.0",
+                "courses": {
+                    "existing_c": {
+                        "title": "قدیمی",
+                        "description": "keep",
+                        "aliases": ["existing_c"],
+                        "filename_keywords": ["custom_kw"],
+                        "whisper_prompt": "KEEP_WHISPER",
+                        "glossary": "KEEP_GLOSSARY",
+                        "base_lexicon": ["TermA"]
+                    }
+                },
+                "default_schedule_courses": []
+            }, courses_path)
+            config_loader.atomic_save_json({
+                "version": "1.1.0",
+                "courses": {
+                    "existing_c": {
+                        "base_lexicon": ["TermA"],
+                        "learned_corrections": {"خراب": {"corrected": "سالم", "count": 3}},
+                        "provisional_corrections": {}
+                    }
+                }
+            }, lexicon_path)
+
+            with patch.object(course_schedule, "SCHEDULE_FILE_PATH", sched_path), \
+                 patch.object(config_loader, "COURSES_CONFIG_PATH", courses_path), \
+                 patch.object(config_loader, "LEXICON_MEMORY_PATH", lexicon_path):
+                # 1. Create course with blank ID -> canonical auto-generated ID synced
+                r_create = self.client.post("/api/courses", headers=headers, json={
+                    "title": "Signals Course",
+                    "id": "",
+                    "instructor": "Dr X",
+                    "color": "#3b82f6",
+                    "slots": []
+                })
+                self.assertEqual(r_create.status_code, 200)
+                created_id = r_create.json()["courses"][-1]["id"]
+                cfg_after_create = config_loader.load_courses_config()
+                self.assertIn(created_id, cfg_after_create["courses"])
+                lex_after_create = json.loads(lexicon_path.read_text(encoding="utf-8"))
+                self.assertIn(created_id, lex_after_create["courses"])
+
+                # 2. Create existing_c in schedule then PUT -> non-destructive merge preserves whisper_prompt/glossary
+                self.client.post("/api/courses", headers=headers, json={
+                    "title": "قدیمی",
+                    "id": "existing_c",
+                    "slots": []
+                })
+                r_put = self.client.put("/api/courses/existing_c", headers=headers, json={
+                    "title": "عنوان جدید"
+                })
+                self.assertEqual(r_put.status_code, 200)
+                cfg_after_put = config_loader.load_courses_config()
+                self.assertEqual(cfg_after_put["courses"]["existing_c"]["title"], "عنوان جدید")
+                self.assertEqual(cfg_after_put["courses"]["existing_c"]["whisper_prompt"], "KEEP_WHISPER")
+                self.assertEqual(cfg_after_put["courses"]["existing_c"]["filename_keywords"], ["custom_kw"])
+
+                # 3. DELETE existing_c removes from schedule ONLY, preserves config & lexicon
+                r_del = self.client.delete("/api/courses/existing_c", headers=headers)
+                self.assertEqual(r_del.status_code, 200)
+                sched_after_del = load_course_schedule(sched_path)
+                self.assertFalse(any(c["id"] == "existing_c" for c in sched_after_del["courses"]))
+                self.assertIn("existing_c", config_loader.load_courses_config()["courses"])
+                lex_after_del = json.loads(lexicon_path.read_text(encoding="utf-8"))
+                self.assertIn("خراب", lex_after_del["courses"]["existing_c"]["learned_corrections"])
+
+                # 4. DELETE general is forbidden (HTTP 400)
+                r_del_gen = self.client.delete("/api/courses/general", headers=headers)
+                self.assertEqual(r_del_gen.status_code, 400)
+
 
 class TestVoiceLinkingScheduleStore(unittest.TestCase):
     def setUp(self):

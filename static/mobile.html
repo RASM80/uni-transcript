@@ -3,25 +3,30 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <meta name="theme-color" content="#0f172a">
+    <meta name="theme-color" content="#090b10">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>سامانه پیاده‌سازی دروس | نسخه موبایل</title>
-    <link rel="stylesheet" href="/static/css/mobile.css?v=1.0">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%236366f1'/%3E%3Cstop offset='100%25' stop-color='%233b82f6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M6 16h2M10 11v10M14 7v18M18 10v12M22 12v8M26 16h-2' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+    <script>(function(){try{var t=localStorage.getItem("uni_theme")||"dark";document.documentElement.setAttribute("data-theme",t==="light"?"light":"dark");}catch(e){document.documentElement.setAttribute("data-theme","dark");}})();</script>
+    <link rel="stylesheet" href="/static/css/tokens.css?v=3.0">
+    <link rel="stylesheet" href="/static/css/mobile.css?v=3.0">
 </head>
 <body>
 
     <!-- Mobile Login Screen -->
     <div id="mobileLoginScreen" class="mobile-login-screen">
         <div class="mobile-login-box">
-            <div class="login-brand-icon">🎓</div>
+            <div class="login-brand-icon" aria-hidden="true">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h2"/><path d="M6 8v8"/><path d="M10 4v16"/><path d="M14 7v10"/><path d="M18 9v6"/><path d="M22 12h-2"/></svg>
+            </div>
             <h1 class="login-brand-title">Uni-Transcript</h1>
-            <p class="login-brand-subtitle">سامانه همراه پیاده‌سازی دروس دانشگاهی</p>
+            <p class="login-brand-subtitle">استودیو همراه پیاده‌سازی دروس دانشگاهی</p>
 
             <form id="formMobileLogin" class="mobile-login-form">
                 <div class="form-group-mobile">
                     <label for="inputMobilePin">رمز عبور عددی (PIN)</label>
-                    <input type="password" id="inputMobilePin" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="••••••" class="mobile-pin-input" autofocus required autocomplete="current-password">
+                    <input type="password" id="inputMobilePin" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="••••••" class="mobile-pin-input tabular-nums" autofocus required autocomplete="current-password">
                 </div>
                 <div id="mobileLoginError" class="mobile-alert-error hidden"></div>
                 <button type="submit" id="btnMobileLoginSubmit" class="btn-mobile-primary btn-block">ورود به پنل</button>
@@ -36,10 +41,12 @@
         <!-- Top Mobile Header -->
         <header class="mobile-header">
             <div class="header-brand-wrap">
-                <span class="app-icon-mini">🎓</span>
+                <span class="app-icon-mini" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h2"/><path d="M6 8v8"/><path d="M10 4v16"/><path d="M14 7v10"/><path d="M18 9v6"/><path d="M22 12h-2"/></svg>
+                </span>
                 <div class="header-titles">
                     <h2>Uni-Transcript</h2>
-                    <span id="mobileTodayDate" class="header-shamsi-date">تقویم دانشگاه</span>
+                    <span id="mobileTodayDate" class="header-shamsi-date tabular-nums">تقویم دانشگاه</span>
                 </div>
             </div>
 
@@ -48,13 +55,18 @@
                     <span class="status-dot"></span>
                     <span id="mobileGeoText">بررسی...</span>
                 </div>
-                <button type="button" id="mobileBtnSyncBatch" class="btn-header-icon" title="استعلام کارهای گوگل">🔄</button>
+                <button type="button" id="btnMobileThemeToggle" class="btn-header-icon theme-toggle-btn" title="تغییر تم روشن/تیره" aria-label="تغییر تم"></button>
+                <button type="button" id="mobileBtnSyncBatch" class="btn-header-icon" title="استعلام کارهای گوگل" aria-label="استعلام کارهای گوگل">
+                    <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg>
+                </button>
             </div>
         </header>
 
         <!-- Iran Geo Alert Banner -->
         <div id="mobileIranAlert" class="mobile-banner-alert hidden">
-            <div class="alert-icon">⚠️</div>
+            <div class="alert-icon" aria-hidden="true">
+                <svg class="ui-icon ui-icon-lg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            </div>
             <div class="alert-text">
                 <strong>آی‌پی ایران شناسایی شد</strong>
                 <p>ارتباط با هوش مصنوعی گوگل مسدود است. لطفاً VPN خود را روشن کنید.</p>
@@ -125,7 +137,8 @@
                     <div class="m-card-title">بارگذاری فایل از حافظه گوشی</div>
                     <p class="m-card-desc">پشتیبانی از فرمت‌های M4A, MP3, WAV, WebM و OGG (تا ۱۰ فایل در صف با ارسال پس‌زمینه).</p>
                     <label class="btn-mobile-primary btn-block btn-upload-trigger">
-                        <span>📁 انتخاب فایل‌های صوتی</span>
+                        <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+                        <span>انتخاب فایل‌های صوتی</span>
                         <input type="file" id="mobileFileInput" multiple accept="audio/*,.m4a,.mp3,.wav,.webm,.ogg,.opus,.flac" class="hidden-input">
                     </label>
                 </div>
@@ -137,20 +150,23 @@
                     
                     <div class="recorder-status-wrap">
                         <div id="recPulseIndicator" class="recorder-pulse-dot"></div>
-                        <div id="recTimerDisplay" class="recorder-timer">۰۰:۰۰:۰۰</div>
+                        <div id="recTimerDisplay" class="recorder-timer tabular-nums">۰۰:۰۰:۰۰</div>
                         <div id="recStatusText" class="recorder-status">آماده ضبط</div>
                     </div>
 
                     <div class="recorder-actions-row">
                         <button type="button" id="btnToggleRecord" class="btn-record-main">
-                            <span id="recordIcon">🎙️</span>
+                            <span id="recordIcon">
+                                <svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+                            </span>
                             <span id="recordBtnLabel">شروع ضبط کلاس</span>
                         </button>
                     </div>
 
                     <div id="recorderFinishArea" class="recorder-finish-area hidden">
                         <button type="button" id="btnSaveAndUploadRecording" class="btn-mobile-success btn-block">
-                            ☁️ ذخیره و ارسال مستقیم به جلسه انتخابی
+                            <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="M12 12v9"/><path d="m16 16-4-4-4 4"/></svg>
+                            <span>ذخیره و ارسال مستقیم به جلسه انتخابی</span>
                         </button>
                         <button type="button" id="btnDiscardRecording" class="btn-mobile-secondary btn-block">
                             حذف ضبط
@@ -168,15 +184,15 @@
                 <!-- KPI Cards -->
                 <div class="mobile-kpi-row">
                     <div class="m-kpi-card">
-                        <span class="m-kpi-val" id="kpiMobileTotal">۰</span>
+                        <span class="m-kpi-val tabular-nums" id="kpiMobileTotal">۰</span>
                         <span class="m-kpi-lbl">کل وظایف</span>
                     </div>
                     <div class="m-kpi-card m-kpi-warning">
-                        <span class="m-kpi-val" id="kpiMobileActive">۰</span>
+                        <span class="m-kpi-val tabular-nums" id="kpiMobileActive">۰</span>
                         <span class="m-kpi-lbl">در حال اجرا</span>
                     </div>
                     <div class="m-kpi-card m-kpi-success">
-                        <span class="m-kpi-val" id="kpiMobileSuccess">۰</span>
+                        <span class="m-kpi-val tabular-nums" id="kpiMobileSuccess">۰</span>
                         <span class="m-kpi-lbl">موفق</span>
                     </div>
                 </div>
@@ -184,7 +200,8 @@
                 <!-- Primary Action -->
                 <div class="batch-launch-box">
                     <button type="button" id="btnMobileStartBatch" class="btn-mobile-primary btn-block">
-                        ⚡ شروع پردازش فایل‌های آماده
+                        <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                        <span>شروع پردازش فایل‌های آماده</span>
                     </button>
                 </div>
 
@@ -256,33 +273,49 @@
 
                 <div class="m-menu-list">
                     <button type="button" id="btnOpenLexiconSheet" class="m-menu-item">
-                        <span class="m-menu-icon">📖</span>
+                        <span class="m-menu-icon" aria-hidden="true">
+                            <svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+                        </span>
                         <span class="m-menu-title">واژه‌نامه تخصصی و اصطلاحات</span>
-                        <span class="m-menu-arrow">‹</span>
+                        <span class="m-menu-arrow" aria-hidden="true">
+                            <svg class="ui-icon ui-icon-sm" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+                        </span>
                     </button>
 
                     <button type="button" id="btnOpenGeoCheckSheet" class="m-menu-item">
-                        <span class="m-menu-icon">🌐</span>
+                        <span class="m-menu-icon" aria-hidden="true">
+                            <svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+                        </span>
                         <span class="m-menu-title">بررسی وضعیت اتصال و آی‌پی (Geo-Guard)</span>
-                        <span class="m-menu-arrow">‹</span>
+                        <span class="m-menu-arrow" aria-hidden="true">
+                            <svg class="ui-icon ui-icon-sm" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+                        </span>
                     </button>
 
                     <a href="/?view=desktop" class="m-menu-item">
-                        <span class="m-menu-icon">💻</span>
+                        <span class="m-menu-icon" aria-hidden="true">
+                            <svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                        </span>
                         <span class="m-menu-title">تغییر به نسخه کامل دسکتاپ</span>
-                        <span class="m-menu-arrow">‹</span>
+                        <span class="m-menu-arrow" aria-hidden="true">
+                            <svg class="ui-icon ui-icon-sm" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+                        </span>
                     </a>
 
                     <button type="button" id="btnMobileLogout" class="m-menu-item text-danger">
-                        <span class="m-menu-icon">🚪</span>
+                        <span class="m-menu-icon" aria-hidden="true">
+                            <svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                        </span>
                         <span class="m-menu-title">خروج از حساب کاربری</span>
-                        <span class="m-menu-arrow">‹</span>
+                        <span class="m-menu-arrow" aria-hidden="true">
+                            <svg class="ui-icon ui-icon-sm" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+                        </span>
                     </button>
                 </div>
 
                 <div class="mobile-about-box">
-                    <p>سامانه مدیریت و پیاده‌سازی دروس مهندسی برق</p>
-                    <span>نسخه ۲.۴ همراه • ساخته شده برای پردازش سریع و امن</span>
+                    <p>استودیو مدیریت و پیاده‌سازی دروس دانشگاهی</p>
+                    <span>نسخه ۳.۰ همراه • ساخته شده برای پردازش سریع و امن</span>
                 </div>
             </section>
 
@@ -291,8 +324,8 @@
         <!-- Sticky Docked Mobile Audio Player (Used when Transcript is selected) -->
         <div id="mobileAudioPlayerBar" class="mobile-audio-player hidden">
             <div class="player-top-row">
-                <span id="playerAudioTitle" class="player-title">عنوان فایل صوتی</span>
-                <span id="playerTimeDisplay" class="player-time">۰۰:۰۰ / ۰۰:۰۰</span>
+                <span id="playerAudioTitle" class="player-title ltr-mono">عنوان فایل صوتی</span>
+                <span id="playerTimeDisplay" class="player-time tabular-nums">۰۰:۰۰ / ۰۰:۰۰</span>
             </div>
             
             <div class="player-seek-row">
@@ -300,41 +333,65 @@
             </div>
 
             <div class="player-controls-row">
-                <button type="button" id="btnPlayerSpeed" class="btn-player-speed" title="تغییر سرعت پخش">1x</button>
-                <button type="button" id="btnPlayerSkipBack" class="btn-player-jump" title="۱۰ ثانیه به عقب">↺ 10s</button>
-                <button type="button" id="btnPlayerPlayPause" class="btn-player-play">▶</button>
-                <button type="button" id="btnPlayerSkipForward" class="btn-player-jump" title="۱۰ ثانیه به جلو">10s ↻</button>
-                <button type="button" id="btnCloseAudioPlayer" class="btn-player-close" title="بستن پخش‌کننده">✕</button>
+                <button type="button" id="btnPlayerSpeed" class="btn-player-speed tabular-nums" title="تغییر سرعت پخش">1x</button>
+                <button type="button" id="btnPlayerSkipBack" class="btn-player-jump" title="۱۰ ثانیه به عقب">
+                    <svg class="ui-icon ui-icon-sm" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+                    <span>10s</span>
+                </button>
+                <button type="button" id="btnPlayerPlayPause" class="btn-player-play" aria-label="پخش یا توقف">
+                    <svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                </button>
+                <button type="button" id="btnPlayerSkipForward" class="btn-player-jump" title="۱۰ ثانیه به جلو">
+                    <span>10s</span>
+                    <svg class="ui-icon ui-icon-sm" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+                </button>
+                <button type="button" id="btnCloseAudioPlayer" class="btn-player-close" title="بستن پخش‌کننده" aria-label="بستن">
+                    <svg class="ui-icon ui-icon-sm" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
             </div>
         </div>
 
         <!-- Floating Mobile Upload Pill (Positioned right above bottom nav) -->
         <div id="mobileUploadPill" class="mobile-upload-pill hidden">
-            <span class="pill-icon">☁️</span>
-            <span id="mobileUploadPillText" class="pill-text">در حال بارگذاری ۲ فایل (۴۵٪)</span>
-            <span class="pill-arrow">▴</span>
+            <span class="pill-icon" aria-hidden="true">
+                <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="M12 12v9"/><path d="m16 16-4-4-4 4"/></svg>
+            </span>
+            <span id="mobileUploadPillText" class="pill-text tabular-nums">در حال بارگذاری ۲ فایل (۴۵٪)</span>
+            <span class="pill-arrow" aria-hidden="true">
+                <svg class="ui-icon ui-icon-sm" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+            </span>
         </div>
 
         <!-- Fixed Bottom Navigation Bar -->
         <nav id="mobileBottomNav" class="mobile-bottom-nav">
             <button type="button" class="b-nav-item active" data-target="paneSchedule">
-                <span class="b-nav-icon">📅</span>
+                <span class="b-nav-icon" aria-hidden="true">
+                    <svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg>
+                </span>
                 <span class="b-nav-label">جلسات</span>
             </button>
             <button type="button" class="b-nav-item" data-target="paneUpload">
-                <span class="b-nav-icon">🎙️</span>
+                <span class="b-nav-icon" aria-hidden="true">
+                    <svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+                </span>
                 <span class="b-nav-label">بارگذاری</span>
             </button>
             <button type="button" class="b-nav-item" data-target="paneBatch">
-                <span class="b-nav-icon">⚡</span>
+                <span class="b-nav-icon" aria-hidden="true">
+                    <svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                </span>
                 <span class="b-nav-label">پردازش</span>
             </button>
             <button type="button" class="b-nav-item" data-target="paneTranscripts">
-                <span class="b-nav-icon">📝</span>
+                <span class="b-nav-icon" aria-hidden="true">
+                    <svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                </span>
                 <span class="b-nav-label">متن و صوت</span>
             </button>
             <button type="button" class="b-nav-item" data-target="paneMore">
-                <span class="b-nav-icon">⋯</span>
+                <span class="b-nav-icon" aria-hidden="true">
+                    <svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+                </span>
                 <span class="b-nav-label">بیشتر</span>
             </button>
         </nav>
@@ -347,7 +404,9 @@
             <div class="bottom-sheet-handle"></div>
             <div class="bottom-sheet-header">
                 <h4 id="sheetTitle">عنوان پنجره</h4>
-                <button type="button" id="btnCloseSheet" class="btn-close-sheet">✕</button>
+                <button type="button" id="btnCloseSheet" class="btn-close-sheet" aria-label="بستن">
+                    <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
             </div>
             <div id="sheetBody" class="bottom-sheet-body"></div>
         </div>
@@ -360,9 +419,11 @@
             <div class="bottom-sheet-header">
                 <div class="sheet-title-wrap">
                     <h4>وضعیت بارگذاری فایل‌ها</h4>
-                    <span id="mobileUploadSummaryText" class="sheet-sub">در حال انتقال داده...</span>
+                    <span id="mobileUploadSummaryText" class="sheet-sub tabular-nums">در حال انتقال داده...</span>
                 </div>
-                <button type="button" id="btnCloseUploadSheet" class="btn-close-sheet">✕</button>
+                <button type="button" id="btnCloseUploadSheet" class="btn-close-sheet" aria-label="بستن">
+                    <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
             </div>
             <div id="mobileUploadList" class="bottom-sheet-body upload-sheet-list"></div>
             <div class="upload-sheet-footer">
@@ -374,7 +435,9 @@
     <!-- Mobile Toast Notification Container -->
     <div id="mobileToastContainer" class="mobile-toast-container"></div>
 
-    <script src="/static/js/upload_manager.js?v=2.4"></script>
-    <script src="/static/js/mobile.js?v=1.0"></script>
+    <script src="/static/js/icons.js?v=3.0"></script>
+    <script src="/static/js/ui_effects.js?v=3.0"></script>
+    <script src="/static/js/upload_manager.js?v=3.0"></script>
+    <script src="/static/js/mobile.js?v=3.0"></script>
 </body>
 </html>

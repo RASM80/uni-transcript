@@ -46,6 +46,7 @@ try:
 except ImportError:
     HAS_GENAI = False
 
+import config_loader
 from bootstrap_lexicon import (
     MEMORY_FILE_PATH,
     atomic_save_json,
@@ -53,6 +54,7 @@ from bootstrap_lexicon import (
     normalize_persian_text,
 )
 from config_loader import (
+    _LEXICON_MUTEX,
     build_course_aliases,
     get_course_ids,
     load_courses_config,
@@ -210,8 +212,17 @@ def resolve_model_name(name_or_alias: str) -> str:
 
 def resolve_course_key(course_or_alias: str, filename: Optional[str] = None) -> str:
     cleaned = course_or_alias.strip().lower()
-    canonical = COURSE_ALIASES.get(cleaned, "auto")
+    dynamic_aliases = build_course_aliases()
+    canonical = dynamic_aliases.get(cleaned, "auto")
     if canonical == "auto":
+        if filename:
+            try:
+                from course_schedule import find_linked_course_for_audio
+                linked_course = find_linked_course_for_audio(filename)
+                if linked_course:
+                    return linked_course
+            except Exception:
+                pass
         return detect_course_from_filename(filename or "")
     return canonical
 
@@ -266,23 +277,34 @@ STAGE_1_SYSTEM_PROMPT = _PROMPTS_CFG.get("stage_1_system_prompt", "")
 STAGE_2_SYSTEM_PROMPT = _PROMPTS_CFG.get("stage_2_system_prompt", "")
 
 
+def get_stage1_system_prompt() -> str:
+    cfg = load_prompts_config()
+    return cfg.get("stage_1_system_prompt") or STAGE_1_SYSTEM_PROMPT
+
+
+def get_stage2_system_prompt() -> str:
+    cfg = load_prompts_config()
+    return cfg.get("stage_2_system_prompt") or STAGE_2_SYSTEM_PROMPT
+
+
 # ==============================================================================
 # 2. LEXICON MEMORY MANAGEMENT
 # ==============================================================================
 
-def load_lexicon_memory(memory_path: Path = MEMORY_FILE_PATH) -> dict:
-    if not memory_path.exists():
+def load_lexicon_memory(memory_path: Optional[Path] = None) -> dict:
+    resolved = memory_path if memory_path is not None else config_loader.LEXICON_MEMORY_PATH
+    if not resolved.exists():
         data = get_default_seed_memory()
-        atomic_save_json(data, memory_path)
+        atomic_save_json(data, resolved)
         return data
 
     try:
-        with open(memory_path, "r", encoding="utf-8") as f:
+        with open(resolved, "r", encoding="utf-8") as f:
             return json.load(f)
     except Exception as e:
-        print(f"Warning: Failed to parse {memory_path} ({e}). Generating fresh memory.")
+        print(f"Warning: Failed to parse {resolved} ({e}). Generating fresh memory.")
         data = get_default_seed_memory()
-        atomic_save_json(data, memory_path)
+        atomic_save_json(data, resolved)
         return data
 
 
@@ -314,88 +336,90 @@ def format_prompt_lexicon(memory_data: dict, course_key: str) -> str:
 
 
 def update_lexicon_with_audits(
-    memory_path: Path,
+    memory_path: Optional[Path],
     course_key: str,
     audit_items: list[dict],
     lecture_id: str,
     logger: Optional[SessionLogger] = None
 ) -> int:
-    memory_data = load_lexicon_memory(memory_path)
-    if course_key not in memory_data.get("courses", {}):
-        memory_data["courses"][course_key] = {
-            "base_lexicon": [],
-            "learned_corrections": {},
-            "provisional_corrections": {}
-        }
-
-    course_data = memory_data["courses"][course_key]
-    learned = course_data.setdefault("learned_corrections", {})
-    provisional = course_data.setdefault("provisional_corrections", {})
-
-    today_str = datetime.date.today().isoformat()
-    updated_rules = 0
-
-    for item in audit_items:
-        if not isinstance(item, dict):
-            continue
-
-        raw_misheard = item.get("misheard", "")
-        raw_corrected = item.get("corrected", "")
-        rule_type = item.get("type", "phonetic")
-
-        norm_misheard = normalize_persian_text(raw_misheard)
-        norm_corrected = normalize_persian_text(raw_corrected)
-
-        if not norm_misheard or not norm_corrected or norm_misheard == norm_corrected:
-            continue
-        if len(norm_misheard.split()) > 5 or len(norm_corrected.split()) > 6:
-            continue
-
-        if norm_misheard in learned:
-            rec = learned[norm_misheard]
-            lectures = set(rec.get("lectures", []))
-            if lecture_id not in lectures:
-                rec["count"] = rec.get("count", 0) + 1
-                lectures.add(lecture_id)
-            rec["lectures"] = sorted(list(lectures))
-            rec["last_seen"] = today_str
-            rec["corrected"] = norm_corrected
-            updated_rules += 1
-
-        elif norm_misheard in provisional:
-            rec = provisional[norm_misheard]
-            lectures = set(rec.get("lectures", []))
-            if lecture_id not in lectures:
-                rec["count"] = rec.get("count", 0) + 1
-                lectures.add(lecture_id)
-            rec["lectures"] = sorted(list(lectures))
-            rec["last_seen"] = today_str
-            rec["corrected"] = norm_corrected
-
-            if rec.get("count", 0) >= 2 or len(lectures) >= 2:
-                rec["status"] = "active"
-                learned[norm_misheard] = rec
-                del provisional[norm_misheard]
-                msg = f"[Memory Promotion] '{norm_misheard}' -> '{norm_corrected}' promoted to active rule"
-                if logger:
-                    logger.log(msg, level="MEMORY")
-                else:
-                    print(f"  {msg}")
-            updated_rules += 1
-
-        else:
-            provisional[norm_misheard] = {
-                "corrected": norm_corrected,
-                "type": rule_type,
-                "count": 1,
-                "status": "candidate",
-                "last_seen": today_str,
-                "lectures": [lecture_id]
+    resolved_path = memory_path if memory_path is not None else config_loader.LEXICON_MEMORY_PATH
+    with _LEXICON_MUTEX:
+        memory_data = load_lexicon_memory(resolved_path)
+        if course_key not in memory_data.get("courses", {}):
+            memory_data["courses"][course_key] = {
+                "base_lexicon": [],
+                "learned_corrections": {},
+                "provisional_corrections": {}
             }
-            updated_rules += 1
 
-    atomic_save_json(memory_data, memory_path)
-    return updated_rules
+        course_data = memory_data["courses"][course_key]
+        learned = course_data.setdefault("learned_corrections", {})
+        provisional = course_data.setdefault("provisional_corrections", {})
+
+        today_str = datetime.date.today().isoformat()
+        updated_rules = 0
+
+        for item in audit_items:
+            if not isinstance(item, dict):
+                continue
+
+            raw_misheard = item.get("misheard", "")
+            raw_corrected = item.get("corrected", "")
+            rule_type = item.get("type", "phonetic")
+
+            norm_misheard = normalize_persian_text(raw_misheard)
+            norm_corrected = normalize_persian_text(raw_corrected)
+
+            if not norm_misheard or not norm_corrected or norm_misheard == norm_corrected:
+                continue
+            if len(norm_misheard.split()) > 5 or len(norm_corrected.split()) > 6:
+                continue
+
+            if norm_misheard in learned:
+                rec = learned[norm_misheard]
+                lectures = set(rec.get("lectures", []))
+                if lecture_id not in lectures:
+                    rec["count"] = rec.get("count", 0) + 1
+                    lectures.add(lecture_id)
+                rec["lectures"] = sorted(list(lectures))
+                rec["last_seen"] = today_str
+                rec["corrected"] = norm_corrected
+                updated_rules += 1
+
+            elif norm_misheard in provisional:
+                rec = provisional[norm_misheard]
+                lectures = set(rec.get("lectures", []))
+                if lecture_id not in lectures:
+                    rec["count"] = rec.get("count", 0) + 1
+                    lectures.add(lecture_id)
+                rec["lectures"] = sorted(list(lectures))
+                rec["last_seen"] = today_str
+                rec["corrected"] = norm_corrected
+
+                if rec.get("count", 0) >= 2 or len(lectures) >= 2:
+                    rec["status"] = "active"
+                    learned[norm_misheard] = rec
+                    del provisional[norm_misheard]
+                    msg = f"[Memory Promotion] '{norm_misheard}' -> '{norm_corrected}' promoted to active rule"
+                    if logger:
+                        logger.log(msg, level="MEMORY")
+                    else:
+                        print(f"  {msg}")
+                updated_rules += 1
+
+            else:
+                provisional[norm_misheard] = {
+                    "corrected": norm_corrected,
+                    "type": rule_type,
+                    "count": 1,
+                    "status": "candidate",
+                    "last_seen": today_str,
+                    "lectures": [lecture_id]
+                }
+                updated_rules += 1
+
+        atomic_save_json(memory_data, resolved_path)
+        return updated_rules
 
 
 # ==============================================================================
@@ -693,16 +717,49 @@ class DailyQuotaExhaustedException(Exception):
 
 
 _EXHAUSTED_DAILY_MODELS: set[str] = set()
+_EXHAUSTED_DAILY_DATE: str = datetime.date.today().isoformat()
+_EXHAUSTED_MUTEX = threading.Lock()
+
+
+def _reset_exhausted_if_new_day() -> None:
+    global _EXHAUSTED_DAILY_DATE
+    today_iso = datetime.date.today().isoformat()
+    if today_iso != _EXHAUSTED_DAILY_DATE:
+        _EXHAUSTED_DAILY_MODELS.clear()
+        _EXHAUSTED_DAILY_DATE = today_iso
+
 
 def mark_model_exhausted(model: str) -> None:
     if model:
-        _EXHAUSTED_DAILY_MODELS.add(resolve_model_name(model))
+        with _EXHAUSTED_MUTEX:
+            _reset_exhausted_if_new_day()
+            _EXHAUSTED_DAILY_MODELS.add(resolve_model_name(model))
+
 
 def is_model_exhausted(model: str) -> bool:
-    return bool(model and resolve_model_name(model) in _EXHAUSTED_DAILY_MODELS)
+    if not model:
+        return False
+    with _EXHAUSTED_MUTEX:
+        _reset_exhausted_if_new_day()
+        return resolve_model_name(model) in _EXHAUSTED_DAILY_MODELS
+
 
 def clear_exhausted_models() -> None:
-    _EXHAUSTED_DAILY_MODELS.clear()
+    global _EXHAUSTED_DAILY_DATE
+    with _EXHAUSTED_MUTEX:
+        _EXHAUSTED_DAILY_MODELS.clear()
+        _EXHAUSTED_DAILY_DATE = datetime.date.today().isoformat()
+
+
+def build_ordered_model_pool(primary_model: str, candidate_pool: list[str]) -> list[str]:
+    """Builds a deduplicated, priority-ordered model list starting with primary_model."""
+    primary_resolved = resolve_model_name(primary_model)
+    ordered = [primary_resolved]
+    for fb in candidate_pool:
+        resolved_fb = resolve_model_name(fb)
+        if resolved_fb not in ordered:
+            ordered.append(resolved_fb)
+    return ordered
 
 
 def call_gemini_with_fallback(
@@ -714,34 +771,53 @@ def call_gemini_with_fallback(
     max_retries: int = 3,
     logger: Optional[SessionLogger] = None,
     progress_callback: Optional[Callable[[Dict[str, Any]], None]] = None,
-    cancel_event: Optional[Any] = None
+    cancel_event: Optional[Any] = None,
+    start_index: int = 0,
+    wrap_back_single_attempt: bool = True
 ) -> tuple[str, str]:
     if cancel_event and hasattr(cancel_event, "is_set") and cancel_event.is_set():
         raise InterruptedError("عملیات توسط کاربر لغو شد.")
 
-    primary_resolved = resolve_model_name(primary_model)
-    raw_models = [primary_resolved]
-    for fb in candidate_pool:
-        resolved_fb = resolve_model_name(fb)
-        if resolved_fb not in raw_models:
-            raw_models.append(resolved_fb)
+    ordered_pool = build_ordered_model_pool(primary_model, candidate_pool)
+    start_idx = max(0, min(int(start_index), len(ordered_pool) - 1))
 
-    # Prioritize candidate models that have not exhausted their daily quota
-    available_models = [m for m in raw_models if not is_model_exhausted(m)]
-    exhausted_models = [m for m in raw_models if is_model_exhausted(m)]
-    models_to_try = available_models + exhausted_models if available_models else raw_models
+    # Phase A: Forward tail from sticky cursor onward (strictly skip 429 daily-exhausted models)
+    phase_a = [
+        (m, max_retries, False)
+        for m in ordered_pool[start_idx:]
+        if not is_model_exhausted(m)
+    ]
 
-    for m_idx, current_model in enumerate(models_to_try):
+    # Phase B: Last-resort single-attempt wrap-back over skipped prefix if entire tail fails
+    phase_b = []
+    if wrap_back_single_attempt and start_idx > 0:
+        phase_b = [
+            (m, 1, True)
+            for m in ordered_pool[:start_idx]
+            if not is_model_exhausted(m)
+        ]
+
+    attempt_plan = phase_a + phase_b
+    if not attempt_plan:
+        raise DailyQuotaExhaustedException(
+            ordered_pool[0],
+            f"[{stage_name}] All candidate models in pool have exhausted daily quota (RPD)."
+        )
+
+    for plan_idx, (current_model, model_max_retries, is_wrap_back) in enumerate(attempt_plan):
         if cancel_event and hasattr(cancel_event, "is_set") and cancel_event.is_set():
             raise InterruptedError("عملیات توسط کاربر لغو شد.")
 
-        msg_try = f"[{stage_name}] Calling '{current_model}'..."
+        if is_wrap_back:
+            msg_try = f"[{stage_name}] Tail exhausted; wrap-back single attempt on '{current_model}'..."
+        else:
+            msg_try = f"[{stage_name}] Calling '{current_model}'..."
         if logger:
             logger.log(msg_try)
         else:
             print(f"  {msg_try}")
 
-        for attempt in range(max_retries):
+        for attempt in range(model_max_retries):
             if cancel_event and hasattr(cancel_event, "is_set") and cancel_event.is_set():
                 raise InterruptedError("عملیات توسط کاربر لغو شد.")
 
@@ -775,6 +851,12 @@ def call_gemini_with_fallback(
                     ("429" in err_str and "resource_exhausted" in err_str and "minute" not in err_str)
                 )
 
+                next_model = None
+                for cand_m, _, _ in attempt_plan[plan_idx + 1:]:
+                    if not is_model_exhausted(cand_m):
+                        next_model = cand_m
+                        break
+
                 if is_daily_quota:
                     mark_model_exhausted(current_model)
                     quota_warn = f"[{stage_name}] Model '{current_model}' exhausted daily quota (RPD). Fast-failing over without retry..."
@@ -782,14 +864,6 @@ def call_gemini_with_fallback(
                         logger.log(quota_warn, level="WARN")
                     else:
                         print(f"  {quota_warn}")
-
-                    next_model = None
-                    for m in models_to_try[m_idx + 1:]:
-                        if not is_model_exhausted(m):
-                            next_model = m
-                            break
-                    if not next_model and m_idx + 1 < len(models_to_try):
-                        next_model = models_to_try[m_idx + 1]
 
                     if progress_callback:
                         progress_callback({
@@ -801,18 +875,26 @@ def call_gemini_with_fallback(
                         })
                     break
 
-                is_transient = (
-                    "503" in err_str or
-                    "unavailable" in err_str or
-                    "high demand" in err_str or
-                    "429" in err_str or
-                    "quota" in err_str or
-                    "disconnected" in err_str or
+                is_timeout_or_504 = (
+                    "504" in err_str or
+                    "deadline_exceeded" in err_str or
+                    "deadline expired" in err_str or
                     "timeout" in err_str
                 )
-                if is_transient and attempt < max_retries - 1:
+
+                is_transient = (
+                    not is_timeout_or_504 and (
+                        "503" in err_str or
+                        "unavailable" in err_str or
+                        "high demand" in err_str or
+                        "429" in err_str or
+                        "quota" in err_str or
+                        "disconnected" in err_str
+                    )
+                )
+                if is_transient and attempt < model_max_retries - 1:
                     wait_s = (2 ** attempt) * 2
-                    retry_msg = f"[{stage_name}] '{current_model}' busy ({str(e)[:60]}). Waiting {wait_s}s (attempt {attempt + 1}/{max_retries})..."
+                    retry_msg = f"[{stage_name}] '{current_model}' busy ({str(e)[:60]}). Waiting {wait_s}s (attempt {attempt + 1}/{model_max_retries})..."
                     if logger:
                         logger.log(retry_msg, level="WARN")
                     else:
@@ -824,14 +906,13 @@ def call_gemini_with_fallback(
                         logger.log(fail_msg, level="WARN")
                     else:
                         print(f"  {fail_msg}")
-                    if progress_callback and current_model != models_to_try[-1]:
-                        next_model = models_to_try[m_idx + 1] if m_idx + 1 < len(models_to_try) else None
+                    if progress_callback and next_model:
                         progress_callback({
                             "stage": "model_fallback",
                             "failed_model": current_model,
-                            "next_model": next_model or "پشتیبان",
+                            "next_model": next_model,
                             "reason": "error",
-                            "message": f"خطا در مدل {current_model} ({str(e)[:50]}). انتقال به مدل {next_model or 'پشتیبان'}..."
+                            "message": f"خطا در مدل {current_model} ({str(e)[:50]}). انتقال به مدل {next_model}..."
                         })
                     break
 
@@ -844,13 +925,15 @@ def execute_stage1_chunk(
     memory_data: dict,
     model_name: str = DEFAULT_MODEL,
     dry_run: bool = False,
-    logger: Optional[SessionLogger] = None
+    logger: Optional[SessionLogger] = None,
+    candidate_pool: Optional[list[str]] = None,
+    start_index: int = 0
 ) -> tuple[str, str]:
     if dry_run:
         return "[00:00:00] [Dry Run Stage 1 Transcription] متن شبیه‌سازی‌شده پیاده‌سازی صوت.", "dry-run"
 
     client = get_genai_client()
-    prompt = STAGE_1_SYSTEM_PROMPT.format(
+    prompt = get_stage1_system_prompt().format(
         course_lexicon=format_prompt_lexicon(memory_data, course_key),
         learned_corrections=format_prompt_corrections(memory_data, course_key, max_rules=30)
     )
@@ -858,13 +941,15 @@ def execute_stage1_chunk(
     uploaded_file = upload_and_wait_active(client, chunk_path, logger=logger)
     try:
         active_model = resolve_model_name(model_name)
+        pool = candidate_pool if candidate_pool is not None else STAGE1_FALLBACK_POOL
         raw_transcript, used_model = call_gemini_with_fallback(
             client=client,
             contents=[uploaded_file, prompt],
             primary_model=active_model,
-            candidate_pool=STAGE1_FALLBACK_POOL,
+            candidate_pool=pool,
             stage_name="Stage 1 Audio",
-            logger=logger
+            logger=logger,
+            start_index=start_index
         )
         return raw_transcript, used_model
     finally:
@@ -879,7 +964,9 @@ def execute_stage2_chunk(
     course_key: str,
     model_name: str = DEFAULT_MODEL,
     dry_run: bool = False,
-    logger: Optional[SessionLogger] = None
+    logger: Optional[SessionLogger] = None,
+    candidate_pool: Optional[list[str]] = None,
+    start_index: int = 0
 ) -> tuple[str, list[dict], str]:
     if dry_run:
         sample_audit = [{"misheard": "بلتاژ", "corrected": "ولتاژ", "type": "phonetic", "reason": "Acoustic slur"}]
@@ -892,19 +979,21 @@ def execute_stage2_chunk(
         return "", [], "skipped"
 
     client = get_genai_client()
-    prompt = STAGE_2_SYSTEM_PROMPT + f"\n\n### متن خام برای ویرایش:\n{raw_transcript}"
+    prompt = get_stage2_system_prompt() + f"\n\n### متن خام برای ویرایش:\n{raw_transcript}"
 
     active_model = resolve_model_name(model_name)
     if "transcribe" in active_model:
         active_model = DEFAULT_MODEL
 
+    pool = candidate_pool if candidate_pool is not None else STAGE2_FALLBACK_POOL
     response_text, used_model = call_gemini_with_fallback(
         client=client,
         contents=[prompt],
         primary_model=active_model,
-        candidate_pool=STAGE2_FALLBACK_POOL,
+        candidate_pool=pool,
         stage_name="Stage 2 Polish",
-        logger=logger
+        logger=logger,
+        start_index=start_index
     )
 
     audit_json = []
@@ -1196,7 +1285,7 @@ def submit_direct_pipeline(
 
     active_model = resolve_model_name(model_name)
     base_output_dir = Path(output_root).resolve()
-    memory_data = load_lexicon_memory(MEMORY_FILE_PATH)
+    memory_data = load_lexicon_memory()
 
     models_pool = []
     if candidate_models and auto_fallback:
@@ -1254,7 +1343,7 @@ def submit_direct_pipeline(
             audio_path, scratch_dir, segment_time_sec, logger=logger
         )
 
-        prompt = STAGE_1_SYSTEM_PROMPT.format(
+        prompt = get_stage1_system_prompt().format(
             course_lexicon=format_prompt_lexicon(memory_data, course_resolved),
             learned_corrections=format_prompt_corrections(memory_data, course_resolved, max_rules=30)
         )
@@ -1382,6 +1471,12 @@ def submit_direct_pipeline(
 
     print(f"[Direct Engine] Beginning serial execution for {total_chunks} chunk(s) using model '{active_model}'...")
 
+    base_pool = build_ordered_model_pool(active_model, models_pool)
+    primary_base_model = base_pool[0]
+    current_stem: Optional[str] = None
+    file_cursor = 0
+    chunk_outcomes: Dict[str, Dict[str, Any]] = {}
+
     for chunk_idx, item in enumerate(all_chunk_specs):
         if cancel_event and hasattr(cancel_event, "is_set") and cancel_event.is_set():
             raise InterruptedError("عملیات توسط کاربر لغو شد.")
@@ -1392,6 +1487,15 @@ def submit_direct_pipeline(
         scratch_dir = item["scratch_dir"]
         chunk_file = item["chunk_file"]
         chunk_raw_path = scratch_dir / f"chunk_{idx:03d}_raw.txt"
+
+        # Reset sticky cursor to primary model whenever advancing to a new file in the queue
+        if stem != current_stem:
+            current_stem = stem
+            file_cursor = 0
+            active_model = next(
+                (m for m in base_pool if not is_model_exhausted(m)),
+                primary_base_model
+            )
 
         # 1. Check atomic disk cache (Zero tokens, Zero wait)
         if resume and chunk_raw_path.exists() and chunk_raw_path.stat().st_size > 15:
@@ -1406,6 +1510,7 @@ def submit_direct_pipeline(
                         "offset": item["offset"]
                     })
                     succeeded_count += 1
+                    chunk_outcomes[custom_id] = {"status": "SUCCEEDED", "model": "cached"}
                     rec_msg = f"Reusing cached transcription for {stem} (قطعه {idx + 1}): {words} words."
                     if logger:
                         logger.log(rec_msg)
@@ -1456,6 +1561,16 @@ def submit_direct_pipeline(
             else:
                 raise ConnectionError("ارتباط امن اینترنت در حین پیاده‌سازی قطع شد و پس از ۳ دقیقه بازیابی نگردید.")
 
+        # Determine effective model from current sticky cursor before telemetry & RPM pacing
+        effective_model = next(
+            (m for m in base_pool[file_cursor:] if not is_model_exhausted(m)),
+            None
+        ) or next(
+            (m for m in base_pool[:file_cursor] if not is_model_exhausted(m)),
+            active_model
+        )
+        active_model = effective_model
+
         # 3. Notify chunk start
         if progress_callback:
             progress_callback({
@@ -1470,6 +1585,7 @@ def submit_direct_pipeline(
 
         extracted_text = ""
         used_model = active_model
+        chunk_failed = False
 
         if dry_run:
             extracted_text = f"[00:00:00] این یک متن شبیه‌سازی شده برای جلسه {stem} قطعه {idx + 1} است (تست حالت Direct)."
@@ -1497,31 +1613,47 @@ def submit_direct_pipeline(
                 wait_sec = min_interval - elapsed
                 time.sleep(wait_sec)
 
-            # 6. Model invocation with fallback
+            # 6. Model invocation with per-file sticky cursor & single-attempt wrap-back
             try:
                 extracted_text, used_model = call_gemini_with_fallback(
                     client=client,
                     contents=[item["prompt"], uploaded],
-                    primary_model=active_model,
-                    candidate_pool=models_pool,
+                    primary_model=primary_base_model,
+                    candidate_pool=base_pool,
                     stage_name=f"Stage 1 [{stem} chk{idx:03d}]",
                     logger=logger,
                     progress_callback=progress_callback,
-                    cancel_event=cancel_event
+                    cancel_event=cancel_event,
+                    start_index=file_cursor
                 )
                 last_request_time = time.time()
-                if used_model != active_model and used_model in models_pool:
+                if used_model in base_pool:
+                    file_cursor = base_pool.index(used_model)
                     active_model = used_model
             except Exception as chunk_err:
+                chunk_failed = True
                 err_msg = f"خطا در پیاده‌سازی قطعه {idx + 1}: {chunk_err}"
                 if logger:
                     logger.log(err_msg, level="ERROR")
                 else:
                     print(f"  {err_msg}")
-                extracted_text = f"[{int(item['offset']//60):02d}:{int(item['offset']%60):02d}:00] [خطا در استخراج این قطعه صوتی - {str(chunk_err)[:60]}]"
                 failed_count += 1
+                chunk_outcomes[custom_id] = {"status": "FAILED", "error": str(chunk_err)}
+                if progress_callback:
+                    progress_callback({
+                        "stage": "chunk_failed",
+                        "custom_id": custom_id,
+                        "stem": stem,
+                        "chunk_index": idx,
+                        "total_chunks": total_chunks,
+                        "error": str(chunk_err),
+                        "message": err_msg
+                    })
 
-        # 7. Atomically save chunk text to .scratch
+        if chunk_failed:
+            continue
+
+        # 7. Atomically save chunk text to .scratch (only on verified success)
         try:
             chunk_raw_path.write_text(extracted_text, encoding="utf-8")
         except Exception:
@@ -1535,6 +1667,7 @@ def submit_direct_pipeline(
             "offset": item["offset"]
         })
         succeeded_count += 1
+        chunk_outcomes[custom_id] = {"status": "SUCCEEDED", "model": used_model}
 
         snippet = extracted_text[:120].strip().replace("\n", " ") + "..." if len(extracted_text) > 120 else extracted_text.strip()
         if progress_callback:
@@ -1553,19 +1686,30 @@ def submit_direct_pipeline(
         # 8. Check and assemble stem if all chunks for this lecture are done
         _check_and_assemble_stem(stem, winning_model_override=used_model)
 
+    job_state = "JOB_STATE_FAILED" if (succeeded_count == 0 and failed_count > 0) else "JOB_STATE_SUCCEEDED"
     job_id = f"direct_{int(time.time())}_{secrets.token_hex(4)}"
     registry = load_batch_registry()
+    registry_items = []
+    for c in all_chunk_specs:
+        outcome = chunk_outcomes.get(c["custom_id"], {"status": "FAILED"})
+        item_rec = {
+            "custom_id": c["custom_id"],
+            "stem": c["stem"],
+            "chunk_index": c["chunk_index"],
+            "status": outcome.get("status", "FAILED"),
+        }
+        if outcome.get("error"):
+            item_rec["error"] = outcome["error"]
+        registry_items.append(item_rec)
+
     registry["batch_jobs"][job_id] = {
         "job_id": job_id,
         "model": active_model,
         "created_at": datetime.datetime.now().isoformat(),
-        "state": "JOB_STATE_SUCCEEDED",
+        "state": job_state,
         "pipeline": "option1_direct_sequential",
         "stems": stems,
-        "items": [
-            {"custom_id": c["custom_id"], "stem": c["stem"], "chunk_index": c["chunk_index"], "status": "SUCCEEDED"}
-            for c in all_chunk_specs
-        ],
+        "items": registry_items,
         "summary": {
             "total_items": total_chunks,
             "succeeded_items": succeeded_count,
@@ -1624,7 +1768,7 @@ def submit_batch_pipeline(
 
     active_model = resolve_model_name(model_name)
     base_output_dir = Path(output_root).resolve()
-    memory_data = load_lexicon_memory(MEMORY_FILE_PATH)
+    memory_data = load_lexicon_memory()
 
     if progress_callback:
         progress_callback({
@@ -1656,7 +1800,7 @@ def submit_batch_pipeline(
             audio_path, scratch_dir, segment_time_sec, logger=logger
         )
 
-        prompt = STAGE_1_SYSTEM_PROMPT.format(
+        prompt = get_stage1_system_prompt().format(
             course_lexicon=format_prompt_lexicon(memory_data, course_resolved),
             learned_corrections=format_prompt_corrections(memory_data, course_resolved, max_rules=30)
         )
@@ -2559,7 +2703,7 @@ def process_single_audio(
     logger.log(f"Resumption Mode: {'ENABLED (--resume)' if resume else 'FRESH RUN (Previous run archived)'}")
     logger.log(f"Session Log: {log_file_path}")
 
-    memory_data = load_lexicon_memory(MEMORY_FILE_PATH)
+    memory_data = load_lexicon_memory()
 
     # 1. Stage 0: Audio Conditioning & Slicing
     chunks_with_durations = run_stage0_audio_conditioning(audio_path, scratch_dir, segment_time_sec, logger=logger)
@@ -2572,6 +2716,13 @@ def process_single_audio(
     cumulative_offset = 0.0
     total_learned_in_session = 0
     chunk_execution_summary = []
+
+    # Per-file sticky model pools & cursors (reset automatically for every new file)
+    stage1_pool = build_ordered_model_pool(model_resolved, STAGE1_FALLBACK_POOL)
+    stage1_cursor = 0
+    stage2_primary = DEFAULT_MODEL if "transcribe" in model_resolved else model_resolved
+    stage2_pool = build_ordered_model_pool(stage2_primary, STAGE2_FALLBACK_POOL)
+    stage2_cursor = 0
 
     # 2. Sequential Chunk Loop
     for idx, (chunk_file, duration) in enumerate(chunks_with_durations):
@@ -2602,15 +2753,32 @@ def process_single_audio(
                     s2_model = "cached"
                 else:
                     polished_text, audit_json, s2_model = execute_stage2_chunk(
-                        raw_text, course_resolved, model_name=model_resolved, dry_run=dry_run, logger=logger
+                        raw_text,
+                        course_resolved,
+                        model_name=stage2_primary,
+                        dry_run=dry_run,
+                        logger=logger,
+                        candidate_pool=stage2_pool,
+                        start_index=stage2_cursor,
                     )
+                    if s2_model in stage2_pool:
+                        stage2_cursor = stage2_pool.index(s2_model)
                     with open(polished_cache, "w", encoding="utf-8") as f:
                         f.write(polished_text)
         else:
             # Stage 1: Multimodal Acoustic Capture
             raw_text, s1_model = execute_stage1_chunk(
-                chunk_file, course_resolved, memory_data, model_name=model_resolved, dry_run=dry_run, logger=logger
+                chunk_file,
+                course_resolved,
+                memory_data,
+                model_name=stage1_pool[0],
+                dry_run=dry_run,
+                logger=logger,
+                candidate_pool=stage1_pool,
+                start_index=stage1_cursor,
             )
+            if s1_model in stage1_pool:
+                stage1_cursor = stage1_pool.index(s1_model)
             with open(raw_cache, "w", encoding="utf-8") as f:
                 f.write(raw_text)
 
@@ -2621,18 +2789,26 @@ def process_single_audio(
             # Stage 2: (Optional) Academic Polish & Audit
             if do_polish:
                 polished_text, audit_json, s2_model = execute_stage2_chunk(
-                    raw_text, course_resolved, model_name=model_resolved, dry_run=dry_run, logger=logger
+                    raw_text,
+                    course_resolved,
+                    model_name=stage2_primary,
+                    dry_run=dry_run,
+                    logger=logger,
+                    candidate_pool=stage2_pool,
+                    start_index=stage2_cursor,
                 )
+                if s2_model in stage2_pool:
+                    stage2_cursor = stage2_pool.index(s2_model)
                 with open(polished_cache, "w", encoding="utf-8") as f:
                     f.write(polished_text)
                 with open(audit_cache, "w", encoding="utf-8") as f:
                     json.dump(audit_json, f, ensure_ascii=False, indent=2)
 
                 learned_count = update_lexicon_with_audits(
-                    MEMORY_FILE_PATH, course_resolved, audit_json, lecture_id, logger=logger
+                    None, course_resolved, audit_json, lecture_id, logger=logger
                 )
                 total_learned_in_session += learned_count
-                memory_data = load_lexicon_memory(MEMORY_FILE_PATH)
+                memory_data = load_lexicon_memory()
 
         adjusted_raw = offset_timestamps_in_text(raw_text, cumulative_offset)
         raw_chunks_accum.append(adjusted_raw)
