@@ -52,6 +52,12 @@ from bootstrap_lexicon import (
     get_default_seed_memory,
     normalize_persian_text,
 )
+from config_loader import (
+    build_course_aliases,
+    get_course_ids,
+    load_courses_config,
+    load_prompts_config,
+)
 
 # Model Catalog with High-TPM (250K TPM) Models Ordered Top Flagship First
 SUPPORTED_MODELS = [
@@ -178,25 +184,18 @@ STAGE2_FALLBACK_POOL = [
     "gemini-3.1-flash-lite",
 ]
 
-COURSE_ALIASES = {
-    "auto": "auto", "a": "auto",
-    "power": "power", "p": "power",
-    "machines": "machines", "m": "machines",
-    "fem": "fem", "f": "fem",
-    "general": "general", "g": "general",
-}
+COURSE_ALIASES = build_course_aliases()
 
 SUPPORTED_EXTENSIONS = {".m4a", ".mp3", ".wav", ".ogg", ".flac", ".aac", ".mp4", ".mkv", ".webm", ".opus"}
 
 
 def detect_course_from_filename(filename: str) -> str:
     lower = filename.lower()
-    if "fem" in lower or "finite" in lower:
-        return "fem"
-    if any(k in lower for k in ["mag", "machine", "motor", "dc", "magnetic"]):
-        return "machines"
-    if any(k in lower for k in ["pe", "power", "buck", "boost", "converter", "inverter"]):
-        return "power"
+    courses_cfg = load_courses_config().get("courses", {})
+    for course_id, meta in courses_cfg.items():
+        keywords = meta.get("filename_keywords", [])
+        if any(str(k).lower() in lower for k in keywords):
+            return course_id
     return "general"
 
 
@@ -262,62 +261,9 @@ class SessionLogger:
 # 1. PROMPT TEMPLATES
 # ==============================================================================
 
-STAGE_1_SYSTEM_PROMPT = """شما یک موتور فوق‌دقیق پیاده‌سازی صوت دانشگاهی (Academic Speech-to-Text Engine) در رشته مهندسی برق هستید.
-وظیفه شما گوش دادن به فایل صوتی کلاس درس و تبدیل کلمه به کلمه (Verbatim) کل گفتار استاد به متن فارسی و اصطلاحات تخصصی انگلیسی است.
-
-### قوانین طلایی پیاده‌سازی صوت:
-1. پوشش صددرصدی (بدون خلاصه‌سازی): هیچ جمله، توضیح مداری، مثال یا اثبات فرمولی را حذف یا خلاصه نکنید. هدف این مرحله ثبت کامل تمامی جملات استاد است.
-2. درج زمان‌بندی (Timestamps): در ابتدای هر مبحث جدید یا هر ۲ الی ۳ دقیقه یک‌بار، زمان دقیق را به فرمت [HH:MM:SS] در ابتدای خط درج کنید.
-3. نگارش صحیح متغیرها و حروف ریاضی انگلیسی:
-   - زمانی که استاد نام متغیرها، حروف ریاضی، ماتریس‌ها یا اختصارات مهندسی را به انگلیسی بیان می‌کند، آن‌ها را به حروف لاتین بنویسید، نه فینگلیش یا فارسی.
-   - مثال: به جای «وی این» بنویسید Vin یا V_in، به جای «دی آی به دی تی» بنویسید di/dt، به جای «دی کیو» بنویسید d-q، و به جای «پی دبلیو ام» بنویسید PWM.
-4. بخش‌های ناخوانا: اگر کلمه‌ای به دلیل نویز محیط کاملاً غیرقابل تشخیص بود، چیزی از خودتان حدس نزنید و عبارت [ناخوانا - HH:MM:SS] را قرار دهید.
-
-### بانک واژگان تخصصی این درس (Course Lexicon):
-{course_lexicon}
-
-### حافظه خطاهای اصلاح‌شده قبلی (Learned Phonetic & Letter Corrections):
-در جلسات قبلی، سیستم در شنیدن برخی کلمات یا متغیرهای این استاد دچار خطاهای آوایی زیر شده است. در صورت شنیدن آواهای مشابه، فرم صحیح را بنویسید:
-{learned_corrections}
-"""
-
-STAGE_2_SYSTEM_PROMPT = """شما یک استاد ارشد مهندسی برق و ویراستار متون علمی دانشگاهی هستید.
-ورودی شما متن خام پیاده‌سازی‌شده از صوت کلاس درس است. شما باید دو خروجی مجزا با ترتیب مشخص زیر تولید کنید:
-
-1. ابتدا گزارش ممیزی خطاهای تخصصی (درون تگ <ERROR_AUDIT_JSON>)
-2. سپس جزوه ویرایش‌شده علمی با فرمول‌نویسی دقیق LaTeX (درون تگ <POLISHED_MARKDOWN>)
-
-### بخش اول: ممیزی خطاها (<ERROR_AUDIT_JSON>)
-متن خام ورودی را با دانش فنی مهندسی برق مقایسه کنید. هر کلمه یا اصطلاح تخصصی، نام متغیر انگلیسی، یا نام مبدل/المان که توسط موتور صوتی اشتباه شنیده شده را استخراج کنید.
-قوانین اکید ممیزی:
-- فقط خطاهای صوتی یا غلط‌های املایی روی واژگان تخصصی و متغیرها را گزارش کنید (مانند «مبدل باگ» به جای «مبدل باک»، «گالرکینگ» به جای «گالرکین»، «آی ال» به جای «IL»).
-- از گزارش تغییرات نگارشی، زیبانویسی جملات، یا اصلاح زبان محاوره‌ای روزمره استاد به عنوان خطا اکیداً خودداری نمایید.
-- خروجی این بخش باید یک آرایه JSON با کلیدهای زیر باشد:
-  [
-    {{
-      "misheard": "واژه اشتباه در متن خام",
-      "corrected": "فرم صحیح تخصصی یا متغیر لاتین",
-      "type": "phonetic" | "variable" | "term",
-      "reason": "توضیح کوتاه یک‌خطی"
-    }}
-  ]
-
-### بخش دوم: جزوه ویرایش‌شده (<POLISHED_MARKDOWN>)
-1. پالایش نگارشی بدون حذف محتوا: تپق‌ها، لکنت‌های کلامی و جملات ناتمام محاوره‌ای را به نثر روان، رسمی و علمی دانشگاهی تبدیل کنید، اما هیچ نکته فنی، مرحله اثبات یا توضیح مداری را حذف نکنید.
-2. فرمول‌نویسی استاندارد LaTeX:
-   - متغیرها و عبارات درون‌خطی را داخل علامت دلار قرار دهید ($V_{{in}}$, $i_L(t)$).
-   - معادلات مستقل و روابط حالت را در خطوط جداگانه داخل دو علامت دلار ($$...$$) بنویسید.
-3. حفظ زمان‌بندی: نشانگرهای زمانی [HH:MM:SS] را حفظ کرده و در ابتدای سرتیترها قرار دهید.
-
-فرمت خروجی باید دقیقاً به شکل زیر باشد:
-<ERROR_AUDIT_JSON>
-[ ... ]
-</ERROR_AUDIT_JSON>
-
-<POLISHED_MARKDOWN>
-(متن کامل جزوه دانشگاهی)
-</POLISHED_MARKDOWN>
-"""
+_PROMPTS_CFG = load_prompts_config()
+STAGE_1_SYSTEM_PROMPT = _PROMPTS_CFG.get("stage_1_system_prompt", "")
+STAGE_2_SYSTEM_PROMPT = _PROMPTS_CFG.get("stage_2_system_prompt", "")
 
 
 # ==============================================================================
@@ -2770,7 +2716,7 @@ def main():
     parser.add_argument(
         "-c", "--course",
         default="auto",
-        help="Target course: auto (a, default), power (p), machines (m), fem (f), general (g)"
+        help=f"Target course: auto (default) or any configured ID/alias ({', '.join(get_course_ids())})"
     )
     parser.add_argument(
         "-m", "--model",

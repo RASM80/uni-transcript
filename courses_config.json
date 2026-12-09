@@ -1,0 +1,144 @@
+{
+  "version": "1.0",
+  "courses": {
+    "power": {
+      "title": "الکترونیک قدرت (Power Electronics)",
+      "description": "Switching converters, Buck/Boost/Buck-Boost, DAB, soft switching, MOSFET/IGBT, state-space averaging.",
+      "aliases": ["power", "p"],
+      "filename_keywords": ["pe", "power", "buck", "boost", "converter", "inverter"],
+      "whisper_prompt": "درس الکترونیک قدرت، مبدل‌های سوئیچینگ، مبدل باک Buck، مبدل بوست Boost، مبدل باک-بوست Buck-Boost، یکسوساز، اینورتر، منبع تغذیه، ولتاژ منبع Vs، ولتاژ ورودی Vin، ولتاژ خروجی Vo، جریان ورودی Iin، جریان خروجی Io، جریان سلف IL، ولتاژ خازن VC، سلف L، خازن C، مقاومت بار R، دیوتی سایکل D، دوره تناوب T و Ts، فرکانس سوئیچینگ fs، ولتاژ دی‌سی DC، توان مصرفی و تغذیه منبع، ریپل جریان دلتا IL، جریان ماکزیمم IL_max و جریان مینیمم IL_min، سوئیچینگ نرم ZVS و ZCS، پل فعال دوگانه DAB، ماسفت MOSFET، آی‌جی‌بی‌تی IGBT، هارمونیک THD، معادلات دیفرانسیل و فضای حالت State-Space، مشتق di/dt و dv/dt، انتگرال، عدد ثابت.",
+      "glossary": "- Buck (باک): مبدل کاهنده ولتاژ\n- Boost (بوست): مبدل افزاینده ولتاژ\n- Buck-Boost (باک-بوست): مبدل معکوس‌کننده/کاهنده-افزاینده\n- CCM (Continuous Conduction Mode): مد هدایت پیوسته جریان سلف\n- DCM (Discontinuous Conduction Mode): مد هدایت ناپیوسته/گسسته جریان سلف\n- Vo, Vout: ولتاژ خروجی | Vin, Vs: ولتاژ ورودی/منبع\n- IL, i_L(t): جریان سلف | Io, Iout: جریان بار/خروجی | Is: جریان منبع\n- D: دیوتی سایکل (Duty Cycle, 0 <= D <= 1)\n- Ts: دوره تناوب سوئیچینگ | fs: فرکانس سوئیچینگ (fs = 1 / Ts)\n- ΔIL: ریپل جریان سلف | ΔVo: ریپل ولتاژ خروجی خازن\n- ESR: مقاومت معادل سری خازن (Equivalent Series Resistance)\n- ZVS / ZCS: سوئیچینگ در ولتاژ/جریان صفر (Soft Switching)\n- Line Regulation: تنظیم ولتاژ خروجی در برابر تغییرات ولتاژ ورودی\n- Load Regulation: تنظیم ولتاژ خروجی در برابر تغییرات جریان بار",
+      "base_lexicon": [
+        "PWM", "DAB", "ZVS", "ZCS", "MOSFET", "IGBT", "Buck", "Boost", "Buck-Boost",
+        "Vin", "Vout", "Vs", "Vo", "IL", "i_L(t)", "v_C(t)", "Duty Cycle D", "CCM", "DCM",
+        "fs", "Ts", "ΔIL", "ΔVo", "ESR", "THD", "State-Space", "di/dt", "dv/dt"
+      ]
+    },
+    "machines": {
+      "title": "نظریه جامع ماشین‌های الکتریکی (Generalized Theory of Electrical Machines)",
+      "description": "Magnetic circuits, flux linkage, Park/Clarke transforms, d-q axis modeling, synchronous & induction machines.",
+      "aliases": ["machines", "m"],
+      "filename_keywords": ["mag", "machine", "motor", "dc", "magnetic"],
+      "whisper_prompt": "درس نظریه جامع ماشین‌های الکتریکی، میدان مغناطیسی، شار پیوندی، چگالی شار B، شدت میدان H، اندوکتانس سلف، گشتاور الکترومغناطیسی Te، استاتور، روتور، تبدیل پارک Park و تبدیل کلارک Clarke، محور d و محور q، متغیرهای d-q axis، شار لامبدا lambda_d و lambda_q، ولتاژها v_ds و v_qs، جریان‌ها i_ds و i_qs، سرعت زاویه‌ای روتور omega_r، سرعت سنکرون omega_e، زاویه روتور theta، اندوکتانس‌های L_d و L_q و L_m، مقاومت استاتور R_s، مقاومت روتور R_r، نیروی محرکه مغناطیسی MMF، نیروی محرکه الکتریکی EMF، ماشین سنکرون Synchronous، ماشین القایی Induction.",
+      "glossary": "- Park Transformation (تبدیل پارک): انتقال متغیرهای abc به دستگاه مرجع dq0\n- Clarke Transformation (تبدیل کلارک): انتقال متغیرهای سه فاز abc به دو فاز آلفا-بتا\n- d-q axis: محور مستقیم (direct) و محور متعامد (quadrature)\n- lambda_d, lambda_q: شارهای پیوندی محور d و q\n- v_ds, v_qs / i_ds, i_qs: ولتاژها و جریان‌های استاتور در محور dq\n- omega_r, omega_e: سرعت مکانیکی و سرعت سنکرون/الکتریکی روتور\n- Te: گشتاور الکترومغناطیسی تولیدی ماشین\n- L_d, L_q: اندوکتانس‌های محورهای d و q\n- MMF / EMF: نیروی محرکه مغناطیسی و الکتریکی",
+      "base_lexicon": [
+        "Park Transformation", "Clarke", "d-q axis", "lambda_d", "lambda_q", "omega_r", "omega_e",
+        "theta", "v_ds", "v_qs", "i_ds", "i_qs", "Te", "L_d", "L_q", "L_m", "R_s", "R_r",
+        "MMF", "EMF", "Synchronous", "Induction"
+      ]
+    },
+    "fem": {
+      "title": "روش اجزای محدود در مهندسی برق (Finite Element Method in EE)",
+      "description": "Computational electromagnetics, Maxwell equations, meshing, shape functions, Galerkin method, stiffness matrices.",
+      "aliases": ["fem", "f"],
+      "filename_keywords": ["fem", "finite"],
+      "whisper_prompt": "درس روش اجزای محدود در مهندسی برق، الکترومغناطیس محاسباتی، معادلات ماکسول Maxwell، دیورژانس div(D)=rho، کرل curl(E)=-dB/dt و curl(H)=J، معادله لاپلاس Laplace، معادله پواسون Poisson، عملگر لاپلاسین nabla^2، مش‌بندی مثلثی و چهارضلعی Mesh، المان‌های محدود، توابع شکل N_i، روش باقیمانده وزنی و روش گالرکین Galerkin، ماتریس سختی K، بردار نیرو F، معادله ماتریسی [K]{u}={F}، شرایط مرزی دیریکله Dirichlet و شرایط مرزی نویمان Neumann، پتانسیل برداری مغناطیسی A.",
+      "glossary": "- Maxwell Equations (معادلات ماکسول): div(D)=rho, curl(E)=-dB/dt, curl(H)=J, div(B)=0\n- Mesh (مش‌بندی): تقسیم هندسه به المان‌های مثلثی یا چهارضلعی\n- Shape Functions N_i (توابع شکل یا توابع پایه المان)\n- Stiffness Matrix [K]: ماتریس سختی یا هدایت سیستم\n- Force Vector {F}: بردار بار، چشمه‌ها یا نیرو\n- Matrix Equation: [K]{u} = {F}\n- Dirichlet Boundary Condition: شرایط مرزی اساسی (مقدار پتانسیل روی مرز مشخص است)\n- Neumann Boundary Condition: شرایط مرزی طبیعی (مشتق عمودی یا شار مشخص است)\n- Galerkin Method (روش باقیمانده وزنی گالرکین)",
+      "base_lexicon": [
+        "Maxwell Equations", "div(D)=rho", "curl(E)=-dB/dt", "curl(H)=J", "Laplace", "Poisson",
+        "nabla^2", "Mesh", "Shape Functions N_i", "Galerkin", "Stiffness Matrix [K]",
+        "Force Vector {F}", "[K]{u}={F}", "Dirichlet", "Neumann", "Vector Potential A"
+      ]
+    },
+    "statinf": {
+      "title": "استنباط آماری (Statistical Inference)",
+      "description": "Sampling distributions, point estimation (MoM, MLE, Bayesian), finite-sample & asymptotic properties, Cramér–Rao bound, UMVUE, interval estimation, and hypothesis testing (Neyman–Pearson, UMP, LRT, Wald/Score).",
+      "aliases": ["statinf", "stat_inf", "inference", "stat"],
+      "filename_keywords": ["statinf", "stat_inf", "inference", "estenbat", "amar", "استنباط", "آمار"],
+      "whisper_prompt": "درس استنباط آماری Statistical Inference، نمونه تصادفی i.i.d.، برآوردگر نااریب Unbiased، واریانس و خطای مربعات میانگین MSE، آماره بسنده Sufficient و آماره کامل Complete، روش گشتاورها MoM، درست‌نمایی ماکزیمم MLE، اطلاع فیشر Fisher Information، کران پایین کرامر-رائو CRLB، UMVUE، قضیه نیمن-پیرسون Neyman-Pearson، رائو-بلکول Rao-Blackwell، لمان-شفه Lehmann-Scheffe، قضیه حد مرکزی CLT، فاصله اطمینان CI، کمیت محوری Pivotal، آزمون فرض H_0 و H_1، مقدار پی p-value، UMP، LRT، آزمون کای‌دو Chi-square و توزیع نرمال N(mu, sigma^2).",
+      "glossary": "- Sufficient / Minimal Sufficient / Complete / Ancillary Statistic: آماره بسنده، بسنده مینیمال، کامل، کمکی\n- MoM (Method of Moments) & MLE (Maximum Likelihood Estimator): روش گشتاورها و بیشینه درست‌نمایی L(θ), ℓ(θ)\n- Unbiasedness, MSE, Consistency, Efficiency, UMVUE: نااریبی، خطای مربعات میانگین، سازگاری، کارایی\n- Fisher Information I(θ) & CRLB (Cramér–Rao Lower Bound): اطلاع فیشر و کران پایین کرامر-رائو\n- Theorems: Neyman–Fisher Factorization, Rao–Blackwell, Lehmann–Scheffé, Basu, Slutsky, Delta Method, CLT, LLN\n- Confidence Interval (CI) & Pivotal Quantity: فاصله اطمینان و کمیت محوری\n- Hypothesis Testing: H_0, H_1, Type I/II Error, Significance Level α, Power Function, p-value\n- Neyman–Pearson Lemma, UMP, MLR, LRT/GLRT, Wald Test, Score Test\n- Bayesian Inference: Prior, Posterior, Conjugate Prior, MAP, Loss/Risk Function, Credible Interval\n- Distributions: Normal N(μ, σ²), Chi-square χ², Student's t_n, F_{m,n}, Bernoulli, Binomial, Poisson, Gamma, Beta",
+      "base_lexicon": [
+        "استنباط آماری", "نمونه تصادفی", "جامعه آماری", "پارامتر", "فضای پارامتر",
+        "آماره", "آماره بسنده", "آماره کافی", "آماره بسنده مینیمال", "آماره کامل",
+        "آماره کمکی", "آماره ترتیبی", "توزیع نمونه‌گیری", "توزیع مجانبی",
+        "همگرایی در احتمال", "همگرایی در توزیع", "نرمالیته مجانبی",
+        "برآورد نقطه‌ای", "برآورد فاصله‌ای", "برآوردگر", "نااریب", "اریبی",
+        "واریانس", "خطای مربعات میانگین", "سازگاری", "کارایی", "کارایی مجانبی",
+        "کمترین واریانس یکنواخت", "روش گشتاورها", "تابع درست‌نمایی",
+        "لگاریتم درست‌نمایی", "برآوردگر بیشینه درست‌نمایی", "درست‌نمایی ماکزیمم",
+        "اطلاع فیشر", "کران پایین کرامر-رائو", "خانواده نمایی",
+        "قضیه فاکتورگیری فیشر-نیمن", "قضیه رائو-بلکول", "قضیه لمان-شفه",
+        "قضیه باسو", "روش دلتا", "قضیه اسلاتسکی", "قضیه حد مرکزی", "قانون اعداد بزرگ",
+        "فاصله اطمینان", "سطح اطمینان", "کمیت محوری", "کران اطمینان",
+        "آزمون فرض", "فرض صفر", "فرض مقابل", "فرض ساده", "فرض مرکب",
+        "ناحیه بحرانی", "ناحیه رد", "خطای نوع اول", "خطای نوع دوم",
+        "سطح معنی‌داری", "تابع توان", "توان آزمون", "مقدار پی",
+        "لم نیمن-پیرسون", "آزمون یکنواخت قوی‌ترین", "نسبت درست‌نمایی یکنوا",
+        "آزمون نسبت درست‌نمایی", "آزمون والد", "آزمون اسکور",
+        "استنباط بیزی", "توزیع پیشین", "توزیع پسین", "پیشین مزدوج",
+        "تابع زیان", "تابع ریسک", "فاصله معتبر",
+        "توزیع نرمال", "توزیع کای‌دو", "توزیع خی‌دو", "توزیع تی-استیودنت",
+        "توزیع اف", "برنولی", "دوجمله‌ای", "پواسون", "نمایی", "گاما", "بتا",
+        "یکنواخت", "آزمون ناپارامتری", "بوت‌استرپ",
+        "Statistical Inference", "i.i.d.", "PDF", "PMF", "CDF", "MGF",
+        "CLT", "LLN", "WLLN", "SLLN", "Estimator", "Estimate", "Bias",
+        "Variance", "MSE", "RMSE", "Consistency", "Efficiency",
+        "Sufficient Statistic", "Minimal Sufficient", "Complete Statistic",
+        "Ancillary Statistic", "Order Statistics", "MoM", "MLE",
+        "Log-likelihood", "Score Function", "Fisher Information", "CRLB",
+        "Cramer-Rao Lower Bound", "UMVUE", "MVUE", "BLUE",
+        "Exponential Family", "Neyman-Fisher Factorization", "Rao-Blackwell",
+        "Lehmann-Scheffe", "Basu's Theorem", "Slutsky's Theorem",
+        "Delta Method", "Continuous Mapping Theorem", "Asymptotic Normality",
+        "Confidence Interval", "CI", "Pivotal Quantity", "Coverage Probability",
+        "Hypothesis Testing", "Null Hypothesis", "Alternative Hypothesis",
+        "Type I Error", "Type II Error", "Significance Level", "Power Function",
+        "p-value", "Neyman-Pearson Lemma", "UMP", "MLR", "LRT", "GLRT",
+        "Wald Test", "Score Test", "Bayesian Inference", "Prior", "Posterior",
+        "Conjugate Prior", "MAP", "Bayes Estimator", "Loss Function",
+        "Risk Function", "Minimax", "Admissibility", "Credible Interval",
+        "Normal", "Gaussian", "Chi-square", "Student's t", "F-distribution",
+        "Bernoulli", "Binomial", "Poisson", "Gamma", "Beta", "Uniform",
+        "t-test", "z-test", "ANOVA", "Kolmogorov-Smirnov", "Bootstrap",
+        "theta", "theta-hat", "Theta", "mu", "sigma^2", "alpha", "beta",
+        "X_1, ..., X_n", "X-bar", "S^2", "H_0", "H_1", "H_a",
+        "L(theta)", "l(theta)", "I(theta)", "E[X]", "Var(X)", "Cov(X, Y)",
+        "P(A|B)", "N(mu, sigma^2)", "chi^2", "t_n", "F_{m,n}"
+      ]
+    },
+    "general": {
+      "title": "مهندسی برق و سیستم‌های دینامیکی",
+      "description": "General engineering, mathematics, linear algebra, differential equations, and dynamical systems.",
+      "aliases": ["general", "g"],
+      "filename_keywords": [],
+      "whisper_prompt": "مهندسی برق و کنترل، نظریه مدار، معادلات دیفرانسیل معمولی و مشتقات جزئی، ماتریس‌ها و جبر خطی، تابع تبدیل، حوزه فرکانس s-domain، حوزه زمان t، پاسخ پله، پایداری سیستم، انتگرال معین، مشتق اول dy/dx، مشتق دوم d^2y/dt^2، تبدیل لاپلاس Laplace، تبدیل فوریه Fourier، فضای حالت dx/dt = Ax + Bu و خروجی y = Cx + Du، پارامترهای alpha, beta, gamma, theta, omega.",
+      "glossary": "- State-Space: dx/dt = Ax + Bu, y = Cx + Du\n- Transfer Function: H(s) = Y(s) / U(s)\n- Laplace & Fourier Transforms\n- Bode Plot, Nyquist, Stability margins",
+      "base_lexicon": [
+        "State-Space", "dx/dt = Ax + Bu", "y = Cx + Du", "Transfer Function", "Laplace",
+        "Fourier", "Bode Plot", "Nyquist", "Stability", "alpha", "beta", "gamma", "omega"
+      ]
+    }
+  },
+  "default_schedule_courses": [
+    {
+      "id": "machines",
+      "title": "نظریه جامع ماشین‌های الکتریکی",
+      "instructor": "دکتر اسکندری",
+      "color": "#3b82f6",
+      "slots": [
+        {"day": 1, "start_time": "09:00", "end_time": "10:30"},
+        {"day": 3, "start_time": "09:00", "end_time": "10:30"}
+      ]
+    },
+    {
+      "id": "power",
+      "title": "الکترونیک قدرت ۱",
+      "instructor": "دکتر غفاری",
+      "color": "#10b981",
+      "slots": [
+        {"day": 1, "start_time": "10:30", "end_time": "12:00"},
+        {"day": 3, "start_time": "10:30", "end_time": "12:00"}
+      ]
+    },
+    {
+      "id": "fem",
+      "title": "روش اجزای محدود (FEM)",
+      "instructor": "دکتر حسینی",
+      "color": "#8b5cf6",
+      "slots": [
+        {"day": 0, "start_time": "13:30", "end_time": "15:00"},
+        {"day": 2, "start_time": "13:30", "end_time": "15:00"}
+      ]
+    }
+  ]
+}

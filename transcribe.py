@@ -19,6 +19,8 @@ import torch
 import whisper
 import whisper.transcribe
 
+from config_loader import build_whisper_prompts, get_course_ids, load_prompts_config
+
 # ==============================================================================
 # 1. CONFIGURATION: MODEL DIRECTORY & COURSE VOCABULARIES
 # ==============================================================================
@@ -31,69 +33,13 @@ MODEL_FILES = {
 
 SUPPORTED_EXTENSIONS = {".m4a", ".mp3", ".wav", ".ogg", ".flac", ".aac", ".mp4", ".mkv"}
 
-# Context-anchored prompts pairing Persian terms with Latin variables to guide Whisper's spelling
-COURSE_PROMPTS = {
-    "power": (
-        "درس الکترونیک قدرت، مبدل‌های سوئیچینگ، مبدل باک Buck، مبدل بوست Boost، مبدل باک-بوست Buck-Boost، "
-        "یکسوساز، اینورتر، منبع تغذیه، ولتاژ منبع Vs، ولتاژ ورودی Vin، ولتاژ خروجی Vo، "
-        "جریان ورودی Iin، جریان خروجی Io، جریان سلف IL، ولتاژ خازن VC، سلف L، خازن C، مقاومت بار R، "
-        "دیوتی سایکل D، دوره تناوب T و Ts، فرکانس سوئیچینگ fs، ولتاژ دی‌سی DC، توان مصرفی و تغذیه منبع، "
-        "ریپل جریان دلتا IL، جریان ماکزیمم IL_max و جریان مینیمم IL_min، سوئیچینگ نرم ZVS و ZCS، "
-        "پل فعال دوگانه DAB، ماسفت MOSFET، آی‌جی‌بی‌تی IGBT، هارمونیک THD، "
-        "معادلات دیفرانسیل و فضای حالت State-Space، مشتق di/dt و dv/dt، انتگرال، عدد ثابت."
-    ),
-    "machines": (
-        "درس نظریه جامع ماشین‌های الکتریکی، میدان مغناطیسی، شار پیوندی، چگالی شار B، شدت میدان H، "
-        "اندوکتانس سلف، گشتاور الکترومغناطیسی Te، استاتور، روتور، تبدیل پارک Park و تبدیل کلارک Clarke، "
-        "محور d و محور q، متغیرهای d-q axis، شار لامبدا lambda_d و lambda_q، ولتاژها v_ds و v_qs، "
-        "جریان‌ها i_ds و i_qs، سرعت زاویه‌ای روتور omega_r، سرعت سنکرون omega_e، زاویه روتور theta، "
-        "اندوکتانس‌های L_d و L_q و L_m، مقاومت استاتور R_s، مقاومت روتور R_r، نیروی محرکه مغناطیسی MMF، "
-        "نیروی محرکه الکتریکی EMF، ماشین سنکرون Synchronous، ماشین القایی Induction."
-    ),
-    "fem": (
-        "درس روش اجزای محدود در مهندسی برق، الکترومغناطیس محاسباتی، معادلات ماکسول Maxwell، "
-        "دیورژانس div(D)=rho، کرل curl(E)=-dB/dt و curl(H)=J، معادله لاپلاس Laplace، معادله پواسون Poisson، "
-        "عملگر لاپلاسین nabla^2، مش‌بندی مثلثی و چهارضلعی Mesh، المان‌های محدود، توابع شکل N_i، "
-        "روش باقیمانده وزنی و روش گالرکین Galerkin، ماتریس سختی K، بردار نیرو F، معادله ماتریسی [K]{u}={F}، "
-        "شرایط مرزی دیریکله Dirichlet و شرایط مرزی نویمان Neumann، پتانسیل برداری مغناطیسی A."
-    ),
-    "general": (
-        "مهندسی برق و کنترل، نظریه مدار، معادلات دیفرانسیل معمولی و مشتقات جزئی، ماتریس‌ها و جبر خطی، "
-        "تابع تبدیل، حوزه فرکانس s-domain، حوزه زمان t، پاسخ پله، پایداری سیستم، "
-        "انتگرال معین، مشتق اول dy/dx، مشتق دوم d^2y/dt^2، تبدیل لاپلاس Laplace، تبدیل فوریه Fourier، "
-        "فضای حالت dx/dt = Ax + Bu و خروجی y = Cx + Du، پارامترهای alpha, beta, gamma, theta, omega."
-    ),
-}
-
-# Emphatic duplicates in Persian that are grammatically legitimate in double form
-WHITELIST_DOUBLES = {"کم", "خیلی", "رفته", "ذره", "تکه", "آهسته", "بسیار"}
-
-# Common acoustic slurs in Persian engineering classroom recordings
+_PROMPTS_CFG = load_prompts_config()
+COURSE_PROMPTS = build_whisper_prompts()
+WHITELIST_DOUBLES = set(_PROMPTS_CFG.get("whisper_whitelist_doubles", []))
 COMMON_PHONETIC_CORRECTIONS = [
-    # Voltage phonetic slurs (B/G/M/P -> V)
-    (r"\b(بلتاژ|بوتاج|گلتاج|مرتاج|برتاج|ونتاج)\b", "ولتاژ"),
-    (r"\b(بلتاژش|بوتاجش|گلتاجش|مرتاجش|ونتاجش)\b", "ولتاژش"),
-    (r"\b(بلتاژها|بوتاج‌ها|گلتاج‌ها)\b", "ولتاژها"),
-    (r"\b(بلتاژی|بوتاجی|گلتاجی)\b", "ولتاژی"),
-    # Power & source
-    (r"\bطوان\b", "توان"),
-    (r"\bمسرفی\b", "مصرفی"),
-    (r"\b(تقدیلی|تقبیلی)\b", "تغذیه"),
-    (r"\bمنور\b", "منبع"),
-    (r"\b(بیسی|پیسی)\b", "دی‌سی"),
-    # Math & operations
-    (r"\b(ماکسیمون|مکسیمون)\b", "ماکزیمم"),
-    (r"\bمینون\b", "مینیمم"),
-    (r"\b(مسابیر|مسابقی)\b", "مساوی"),
-    (r"\bتخصیم\b", "تقسیم"),
-    (r"\bحاصل ذر\b", "حاصل‌ضرب"),
-    (r"\b(به لسپ|رو دست)(?=\s+(بیار|بیا|آورد))\b", "به دست"),
-    (r"\bبشارش\b", "دشارژ"),
-    (r"\bتمنی\b", "تأمین"),
-    (r"\b(پروایی|تراحی)\b", "طراحی"),
-    (r"\b(خواهن|خوازنی|خواهدن)\b", "خازن"),
-    (r"\b(دیتی ساکل|یونکی ساکل)\b", "دیوتی سایکل"),
-    (r"\bسابقه(?=\s*$|\s*[.،])\b", "ثابت"),
+    (pair[0], pair[1])
+    for pair in _PROMPTS_CFG.get("whisper_phonetic_corrections", [])
+    if isinstance(pair, (list, tuple)) and len(pair) == 2
 ]
 
 
@@ -134,6 +80,7 @@ def clean_transcript_text(text: str) -> str:
         text = pattern.sub(r"\1", text)
 
     # 2. Clean single-word consecutive repetitions
+    def replace_word(m):
         word = m.group(1)
         full_match = m.group(0)
         tokens = [t for t in re.split(r"[،,\s.]+", full_match) if t == word]
@@ -479,7 +426,7 @@ def main():
     parser = argparse.ArgumentParser(description="Offline Farsi Lecture Transcriber")
     parser.add_argument("input", type=str, help="Path to an audio file or directory")
     parser.add_argument("--model", choices=["v3", "turbo"], default="turbo", help="Model checkpoint (default: turbo)")
-    parser.add_argument("--course", choices=["power", "machines", "fem", "general"], default="power", help="Course vocabulary preset")
+    parser.add_argument("--course", choices=get_course_ids(), default="power", help="Course vocabulary preset")
     parser.add_argument("--prompt", type=str, default=None, help="Custom initial prompt override")
     parser.add_argument("--threads", type=int, default=6, help="CPU threads (default: 6)")
     parser.add_argument("--beam", type=int, default=1, help="Beam size (default: 1 for fast greedy search)")

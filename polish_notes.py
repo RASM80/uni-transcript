@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from config_loader import build_course_contexts, get_course_ids, load_prompts_config
+
 # Ensure UTF-8 console output on Windows
 if sys.stdout and hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -14,66 +16,10 @@ if sys.stderr and hasattr(sys.stderr, "reconfigure"):
 
 
 # ==============================================================================
-# 1. COURSE CONTEXTS & DOMAIN DICTIONARIES
+# 1. COURSE CONTEXTS & DOMAIN DICTIONARIES (Loaded from JSON data files)
 # ==============================================================================
-COURSE_CONTEXTS = {
-    "power": {
-        "title": "الکترونیک قدرت (Power Electronics)",
-        "glossary": (
-            "- Buck (باک): مبدل کاهنده ولتاژ\n"
-            "- Boost (بوست): مبدل افزاینده ولتاژ\n"
-            "- Buck-Boost (باک-بوست): مبدل معکوس‌کننده/کاهنده-افزاینده\n"
-            "- CCM (Continuous Conduction Mode): مد هدایت پیوسته جریان سلف\n"
-            "- DCM (Discontinuous Conduction Mode): مد هدایت ناپیوسته/گسسته جریان سلف\n"
-            "- Vo, Vout: ولتاژ خروجی | Vin, Vs: ولتاژ ورودی/منبع\n"
-            "- IL, i_L(t): جریان سلف | Io, Iout: جریان بار/خروجی | Is: جریان منبع\n"
-            "- D: دیوتی سایکل (Duty Cycle, 0 <= D <= 1)\n"
-            "- Ts: دوره تناوب سوئیچینگ | fs: فرکانس سوئیچینگ (fs = 1 / Ts)\n"
-            "- ΔIL: ریپل جریان سلف | ΔVo: ریپل ولتاژ خروجی خازن\n"
-            "- ESR: مقاومت معادل سری خازن (Equivalent Series Resistance)\n"
-            "- ZVS / ZCS: سوئیچینگ در ولتاژ/جریان صفر (Soft Switching)\n"
-            "- Line Regulation: تنظیم ولتاژ خروجی در برابر تغییرات ولتاژ ورودی\n"
-            "- Load Regulation: تنظیم ولتاژ خروجی در برابر تغییرات جریان بار"
-        )
-    },
-    "machines": {
-        "title": "نظریه جامع ماشین‌های الکتریکی (Generalized Theory of Electrical Machines)",
-        "glossary": (
-            "- Park Transformation (تبدیل پارک): انتقال متغیرهای abc به دستگاه مرجع dq0\n"
-            "- Clarke Transformation (تبدیل کلارک): انتقال متغیرهای سه فاز abc به دو فاز آلفا-بتا\n"
-            "- d-q axis: محور مستقیم (direct) و محور متعامد (quadrature)\n"
-            "- lambda_d, lambda_q: شارهای پیوندی محور d و q\n"
-            "- v_ds, v_qs / i_ds, i_qs: ولتاژها و جریان‌های استاتور در محور dq\n"
-            "- omega_r, omega_e: سرعت مکانیکی و سرعت سنکرون/الکتریکی روتور\n"
-            "- Te: گشتاور الکترومغناطیسی تولیدی ماشین\n"
-            "- L_d, L_q: اندوکتانس‌های محورهای d و q\n"
-            "- MMF / EMF: نیروی محرکه مغناطیسی و الکتریکی"
-        )
-    },
-    "fem": {
-        "title": "روش اجزای محدود در مهندسی برق (Finite Element Method in EE)",
-        "glossary": (
-            "- Maxwell Equations (معادلات ماکسول): div(D)=rho, curl(E)=-dB/dt, curl(H)=J, div(B)=0\n"
-            "- Mesh (مش‌بندی): تقسیم هندسه به المان‌های مثلثی یا چهارضلعی\n"
-            "- Shape Functions N_i (توابع شکل یا توابع پایه المان)\n"
-            "- Stiffness Matrix [K]: ماتریس سختی یا هدایت سیستم\n"
-            "- Force Vector {F}: بردار بار، چشمه‌ها یا نیرو\n"
-            "- Matrix Equation: [K]{u} = {F}\n"
-            "- Dirichlet Boundary Condition: شرایط مرزی اساسی (مقدار پتانسیل روی مرز مشخص است)\n"
-            "- Neumann Boundary Condition: شرایط مرزی طبیعی (مشتق عمودی یا شار مشخص است)\n"
-            "- Galerkin Method (روش باقیمانده وزنی گالرکین)"
-        )
-    },
-    "general": {
-        "title": "مهندسی برق و سیستم‌های دینامیکی",
-        "glossary": (
-            "- State-Space: dx/dt = Ax + Bu, y = Cx + Du\n"
-            "- Transfer Function: H(s) = Y(s) / U(s)\n"
-            "- Laplace & Fourier Transforms\n"
-            "- Bode Plot, Nyquist, Stability margins"
-        )
-    }
-}
+COURSE_CONTEXTS = build_course_contexts()
+_PROMPTS_CFG = load_prompts_config()
 
 
 # ==============================================================================
@@ -83,53 +29,17 @@ def build_ai_prompt(course_key: str, transcript_chunk: str, part_info: str = "")
     ctx = COURSE_CONTEXTS.get(course_key, COURSE_CONTEXTS["general"])
     course_title = ctx["title"]
     glossary = ctx["glossary"]
+    part_label = part_info if part_info else "متن پیاده‌شده از صدای ضبط‌شده کلاس دانشگاهی"
 
-    prompt = f"""# دستورالعمل تخصصی پالایش و نگارش جزوه درسی مهندسی برق
-
-## مشخصات درس
-- **عنوان درس:** {course_title}
-- **بخش:** {part_info if part_info else "متن پیاده‌شده از صدای ضبط‌شده کلاس دانشگاهی"}
-
-## فرهنگ واژگان و متغیرهای استاندارد درس:
-{glossary}
-
----
-
-## نقش شما (System Role):
-شما یک استاد برجسته مهندسی برق و دستیار آموزشی نخبه دانشگاهی هستید. در زیر، متن پیاده‌شده به صورت گفتار محاوره‌ای (ASR) از ضبط صدای کلاس درس دانشگاه قرار دارد. به علت ضبط در کلاس، ممکن است برخی کلمات دچار غلط املایی یا لکنت باشند.
-
-## وظایف شما در بازنویسی و تبدیل به جزوه:
-1. **فرمول‌نویسی استاندارد LaTeX:**
-   - تمام فرمول‌ها و روابط ریاضی و مداری را با نمادگذاری دقیق LaTeX بنویسید (فرمول‌های درون‌خطی با `$ ... $` و فرمول‌های اصلی روی سطر جدا با `$$ ... $$`).
-   - تبدیل عبارات محاوره‌ای به روابط دقیق (مثال: «دلتا کیو میشه سی دلتا وی» تبدیل شود به `$$ \\Delta Q = C \\Delta V_o $$`).
-   - اسامی متغیرها به صورت استاندارد انگلیسی نوشته شوند ($V_o, V_s, I_L, D, T_s, f_s$).
-
-2. **حذف حواشی و تپق‌های گفتاری:**
-   - تمام شوخی‌ها، مکث‌ها، سؤالات تکراری مخاطب‌سنجی («قبول دارید؟»، «درسته؟»، «ببینید بچه‌ها»، لکنت‌ها) را حذف کنید.
-   - لحن نهایی باید کاملاً آکادمیک، شیوا، پیوسته و مناسب جزوه رتبه‌اول کلاس باشد.
-
-3. **ساختاربندی با مارک‌داون پیشرفته (Obsidian-Friendly):**
-   - از تیترهای سلسله‌مراتبی (`##`, `###`) برای عنوان‌بندی مباحث استفاده کنید.
-   - از نکات برجسته به سبک Obsidian Callout استفاده کنید:
-     `> [!NOTE]` برای تعاریف و نکات مهم
-     `> [!TIP]` برای روش‌های حل سریع و قلق‌های طراحی
-     `> [!WARNING]` برای خطاهای رایج محاسباتی
-   - هر مسئله، مثال عددی یا طراحی پای تخته را با تیتر مجزا، پارامترهای معلوم، مراحل گام‌به‌گام و جواب نهایی کادربندی کنید.
-
-4. **خلاصه آزمونی در پایان:**
-   - در انتهای جزوه، یک کادر شامل فرمول‌های کلیدی و نکات پرتکرار امتحانی این بخش اضافه کنید.
-
----
-
-### متن پیاده‌شده جلسه درس جهت پالایش:
-
-```text
-{transcript_chunk.strip()}
-```
-
-لطفاً جزوه نهایی این بخش را با بالاترین کیفیت، فرمول‌های زیبای LaTeX و ساختار کامل مارک‌داون بنویسید:
-"""
-    return prompt
+    template = _PROMPTS_CFG.get("polish_notes_prompt_template", "")
+    if template:
+        return template.format(
+            course_title=course_title,
+            part_info=part_label,
+            glossary=glossary,
+            transcript_chunk=transcript_chunk.strip(),
+        )
+    return f"{course_title}\n{glossary}\n\n{transcript_chunk.strip()}"
 
 
 # ==============================================================================
@@ -240,7 +150,7 @@ def query_gemini_api(api_key: str, prompt: str, model: str = "gemini-2.5-flash")
 def main():
     parser = argparse.ArgumentParser(description="AI Note Polisher & Prompt Generator for Lecture Transcripts")
     parser.add_argument("input", type=str, help="Path to <stem>_study.md or <stem>_lines.txt")
-    parser.add_argument("--course", choices=["power", "machines", "fem", "general"], default=None, help="Course preset override")
+    parser.add_argument("--course", choices=get_course_ids(), default=None, help="Course preset override")
     parser.add_argument("--clip", action="store_true", help="Copy the primary prompt directly to Windows clipboard")
     parser.add_argument("--api", choices=["gemini"], default=None, help="Directly query API if API key is set")
     parser.add_argument("--api-key", type=str, default=None, help="Gemini API Key override")

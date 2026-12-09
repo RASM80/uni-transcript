@@ -163,6 +163,8 @@ class TestCourseAutoDetection(unittest.TestCase):
         self.assertEqual(detect_course_from_filename("Dc ac magnetic circuits.m4a"), "machines")
         self.assertEqual(detect_course_from_filename("Pe 1 intro.m4a"), "power")
         self.assertEqual(detect_course_from_filename("Pe 1, s1 buck1.m4a"), "power")
+        self.assertEqual(detect_course_from_filename("Statinf 1.m4a"), "statinf")
+        self.assertEqual(detect_course_from_filename("استنباط آماری جلسه ۳.m4a"), "statinf")
         self.assertEqual(detect_course_from_filename("General lecture.m4a"), "general")
 
     def test_resolve_course_key(self):
@@ -170,6 +172,25 @@ class TestCourseAutoDetection(unittest.TestCase):
         self.assertEqual(resolve_course_key("a", "Ac mag.m4a"), "machines")
         self.assertEqual(resolve_course_key("p"), "power")
         self.assertEqual(resolve_course_key("fem"), "fem")
+        self.assertEqual(resolve_course_key("statinf"), "statinf")
+        self.assertEqual(resolve_course_key("inference"), "statinf")
+
+
+class TestExternalJsonConfigLoading(unittest.TestCase):
+    def test_courses_and_prompts_loaded_from_json(self):
+        from config_loader import build_course_aliases, build_course_contexts, load_courses_config, load_prompts_config
+        from polish_notes import build_ai_prompt
+
+        courses_cfg = load_courses_config()
+        prompts_cfg = load_prompts_config()
+        self.assertIn("statinf", courses_cfg.get("courses", {}))
+        self.assertTrue(prompts_cfg.get("stage_1_system_prompt"))
+        self.assertTrue(prompts_cfg.get("stage_2_system_prompt"))
+        self.assertIn("statinf", build_course_aliases(courses_cfg))
+        self.assertIn("statinf", build_course_contexts(courses_cfg))
+        rendered = build_ai_prompt("statinf", "نمونه متن آزمایشی")
+        self.assertIn("استنباط آماری", rendered)
+        self.assertIn("نمونه متن آزمایشی", rendered)
 
 
 if __name__ == "__main__":

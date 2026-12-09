@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import send2trash
 
 from bootstrap_lexicon import atomic_save_json
+from config_loader import load_courses_config
 from jalali_utils import (
     format_jalali_date,
     get_current_jalali_date,
@@ -35,10 +36,10 @@ _SCHEDULE_MUTEX = threading.Lock()
 
 
 def get_default_course_schedule() -> dict:
-    """Returns the default semester schedule seed."""
+    """Returns the default semester schedule seed loaded from courses_config.json."""
     jy, jm, jd = get_current_jalali_date()
-    # Current semester range (e.g. Mehr to Bahman)
     start_jy = jy
+    courses_cfg = load_courses_config()
     return {
         "version": "1.0",
         "semester": {
@@ -46,38 +47,7 @@ def get_default_course_schedule() -> dict:
             "start_date": f"{start_jy}-07-01",
             "end_date": f"{start_jy}-10-30"
         },
-        "courses": [
-            {
-                "id": "machines",
-                "title": "نظریه جامع ماشین‌های الکتریکی",
-                "instructor": "دکتر اسکندری",
-                "color": "#3b82f6",
-                "slots": [
-                    {"day": 1, "start_time": "09:00", "end_time": "10:30"},
-                    {"day": 3, "start_time": "09:00", "end_time": "10:30"}
-                ]
-            },
-            {
-                "id": "power",
-                "title": "الکترونیک قدرت ۱",
-                "instructor": "دکتر غفاری",
-                "color": "#10b981",
-                "slots": [
-                    {"day": 1, "start_time": "10:30", "end_time": "12:00"},
-                    {"day": 3, "start_time": "10:30", "end_time": "12:00"}
-                ]
-            },
-            {
-                "id": "fem",
-                "title": "روش اجزای محدود (FEM)",
-                "instructor": "دکتر حسینی",
-                "color": "#8b5cf6",
-                "slots": [
-                    {"day": 0, "start_time": "13:30", "end_time": "15:00"},
-                    {"day": 2, "start_time": "13:30", "end_time": "15:00"}
-                ]
-            }
-        ],
+        "courses": list(courses_cfg.get("default_schedule_courses", [])),
         "session_overrides": {},
         "session_audio_links": {}
     }

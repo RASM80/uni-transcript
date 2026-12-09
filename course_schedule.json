@@ -59,6 +59,13 @@
           "end_time": "12:00"
         }
       ]
+    },
+    {
+      "id": "statinf",
+      "title": "استنباط آماری (Statistical Inference)",
+      "instructor": "",
+      "color": "#f59e0b",
+      "slots": []
     }
   ],
   "session_overrides": {
