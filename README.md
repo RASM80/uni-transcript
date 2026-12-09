@@ -4,8 +4,6 @@
 
 **Self-hosted academic lecture recording, smart scheduling, AI transcription, and study-note studio.**
 
-*Turn classroom recordings into accurate, timestamped transcripts, synchronized SRT subtitles, and structured study notes — built for any subject, any language, and any calendar system.*
-
 <p>
   <strong>English</strong> &nbsp;|&nbsp; <a href="README.fa.md">فارسی (Persian)</a>
 </p>
@@ -24,78 +22,30 @@
 
 ## Table of Contents
 
-1. [What Is Uni-Transcript Studio?](#what-is-uni-transcript-studio)
-2. [How the Pipeline Works](#how-the-pipeline-works)
-3. [5-Minute Quick Start (Beginners)](#5-minute-quick-start-beginners)
-4. [Web Studio Walkthrough](#web-studio-walkthrough)
-5. [Flexible Calendars & Course Timing](#flexible-calendars--course-timing)
-6. [Prompt Studio & Self-Improving Lexicon](#prompt-studio--self-improving-lexicon)
-7. [Mobile Companion & Recording Over LAN](#mobile-companion--recording-over-lan)
-8. [Power User CLI Reference](#power-user-cli-reference)
-9. [Self-Hosting, `.env` & Data Architecture](#self-hosting-env--data-architecture)
-10. [Troubleshooting & FAQ](#troubleshooting--faq)
-11. [Testing & Contributing](#testing--contributing)
-12. [License](#license)
+1. [Overview](#overview)
+2. [5-Minute Quick Start (Install Guide)](#5-minute-quick-start-install-guide)
+3. [Web Studio](#web-studio)
+4. [Calendars & Course Timing](#calendars--course-timing)
+5. [Prompt Studio & Lexicon Memory](#prompt-studio--lexicon-memory)
+6. [Mobile Companion & LAN Recording](#mobile-companion--recording-over-lan)
+7. [CLI & Local Whisper Models](#cli--local-whisper-models)
+8. [Configuration (`.env`) & Data Layout](#configuration-env--data-layout)
+9. [Troubleshooting & Tests](#troubleshooting--tests)
+10. [License](#license)
 
 ---
 
-## What Is Uni-Transcript Studio?
+## Overview
 
-Most transcription tools give you a raw wall of text with mangled technical terms and zero connection to your classes. **Uni-Transcript Studio** is a complete personal academic workspace that runs locally on your laptop or home server:
-
-- **Zero-Lock-In & Privacy-First:** Your audio files, transcripts, course definitions, prompts, and API keys stay on your own machine inside a gitignored `data/` folder.
-- **Built for Real University Courses:** Handles technical jargon, formulas, acronyms, and bilingual code-switching (e.g., English + Persian STEM lectures) using per-course glossaries, custom prompts, and a closed-loop phonetic correction memory.
-- **Desktop + Mobile Studio UI:** Dark & Light themes with zero-flash persistence, inline SVG icons (zero external CDN requests), instant **English (LTR)** and **Persian (RTL)** switching, and terminal QR pairing for your phone.
-- **Dual AI Engines (Cloud or 100% Offline):**
-  - **Google Gemini Cloud:** Multimodal audio transcription with FFmpeg vocal conditioning, configurable chunk lengths, per-file sticky model fallback (with single-attempt wrap-back), FIFO job queueing, and optional Stage 2 academic polishing.
-  - **Local Whisper (Optional):** Fully offline transcription via OpenAI Whisper with automatic GPU (`CUDA` / Apple `MPS`) or `CPU` detection and automatic checkpoint download.
-- **Any Calendar, Any Schedule:** Supports **Gregorian (ISO-8601)** and **Jalali (Solar Hijri)** calendars, custom week start days (`Monday` / `Sunday` / `Saturday`), IANA timezones, per-course start/end dates, and 4 schedule modes (`weekly`, `biweekly`, `ad_hoc`, `undated`).
+- **Self-hosted & private:** Audio, transcripts, courses, prompts, and keys live locally in gitignored `data/`, `Voice/`, and `output/`.
+- **Academic & bilingual aware:** Per-course glossaries, custom prompts, and self-learning phonetic corrections handle STEM jargon and bilingual speech.
+- **Dual UI:** Responsive Desktop + Mobile studio (`Dark`/`Light`, inline SVGs, instant `EN LTR` / `FA RTL`, QR mobile pairing).
+- **Dual engines:** **Google Gemini Cloud** (chunked processing, sticky per-file fallback, FIFO queue, optional Stage 2 study notes) + optional offline **Local Whisper** (`CUDA` / `MPS` / `CPU`).
+- **Flexible calendars:** **Gregorian** and **Jalali**, configurable week start, IANA timezone, per-course bounds, and 4 schedule modes.
 
 ---
 
-## How the Pipeline Works
-
-```text
-  [Phone Recorder / Upload / CLI]
-                |
-                v
-  +----------------------------------------------------------+
-  | Stage 0: Local FFmpeg Conditioning & Smart Chunking      |
-  |  - Vocal bandpass filtering & loudness normalization     |
-  |  - Splits long lectures into configurable chunks (15m)   |
-  |  - Preserves exact true lecture clock offsets            |
-  +----------------------------------------------------------+
-                |
-        +-------+---------------------------+
-        |                                   |
-        v                                   v
-  [Gemini Cloud Engine]             [Local Whisper Engine]
-  - Editable model catalog          - Auto GPU (CUDA/MPS) or CPU
-  - Sticky per-file fallback        - 100% offline, zero API cost
-  - Single-attempt wrap-back        - Unified web output layout
-  - FIFO background job queue
-        |                                   |
-        +-------+---------------------------+
-                |
-                v
-  +----------------------------------------------------------+
-  | Stage 1: Verbatim Acoustic Transcript + Synchronized SRT |
-  |  -> output/<stem>/<stem>_raw.txt                         |
-  |  -> output/<stem>/<stem>.srt                             |
-  +----------------------------------------------------------+
-                |
-                |  (Optional: Stage 2 --polish)
-                v
-  +----------------------------------------------------------+
-  | Stage 2: Academic Study Notes + Error Audit Feedback     |
-  |  -> output/<stem>/<stem>_notes.md (Obsidian-ready)       |
-  |  -> Feeds learned term fixes back into lexicon_memory    |
-  +----------------------------------------------------------+
-```
-
----
-
-## 5-Minute Quick Start (Beginners)
+## 5-Minute Quick Start (Install Guide)
 
 You do **not** need to hand-edit any JSON files or export environment variables in your terminal to get started. Everything can be configured right inside the Web UI.
 
@@ -115,7 +65,7 @@ You do **not** need to hand-edit any JSON files or export environment variables 
      ```bash
      sudo apt update && sudo apt install -y ffmpeg
      ```
-3. **Google Gemini API Key** (free tier available) — create one at [Google AI Studio](https://aistudio.google.com/apikey) *(or skip this step if you prefer 100% offline Local Whisper)*.
+3. **Google Gemini API Key** (free tier available) — create one at [Google AI Studio](https://aistudio.google.com/apikey) *(optional if you only use offline Local Whisper)*.
 
 ### Step 2: Single-Run Automated Install (Recommended)
 
@@ -174,218 +124,121 @@ pip install -r requirements-whisper.txt
 python run_dashboard.py
 ```
 
-The terminal prints:
-- Your **Local Desktop URL**: `http://localhost:8000`
-- Your **Mobile Wi-Fi URL** + an **ASCII QR code** to open directly on your phone
-- Your **FFmpeg preflight status** and **initial PIN**
+Terminal prints `http://localhost:8000`, your LAN URL + QR code, FFmpeg status, and default PIN.
 
-### Step 4: Sign In & Complete the 30-Second Setup Wizard
+### Step 4: Sign In & Setup Wizard
 
-1. Open `http://localhost:8000` in your browser.
-2. Sign in with the initial default PIN: **`123456`**.
-3. The **First-Run Setup Wizard** opens automatically on a fresh install:
-   - Choose your **UI Language** (`English LTR` or `Persian RTL`) and **Calendar System** (`Gregorian` or `Jalali`).
-   - Enter your **Semester Name** and **Start / End Dates**.
-   - Paste your **Gemini API Key** (optional now; you can also add/test it anytime in Settings).
-   - Set a **Personal PIN** (stored with salted `scrypt` hashing in `data/.web_auth.json`).
-4. Click **Save & Start Using Studio** — you are ready to add courses, upload recordings, and transcribe!
+1. Open `http://localhost:8000` and sign in with initial PIN **`123456`**.
+2. Complete the **Setup Wizard**: language (`EN`/`FA`), calendar (`Gregorian`/`Jalali`), semester dates, optional Gemini API key, and your personal PIN.
 
 ---
 
-## Web Studio Walkthrough
+## Web Studio
 
-| Tab / Modal | What You Can Do |
+| Section | Key Capabilities |
 |---|---|
-| **Schedule** | View past, today's, and upcoming sessions grouped by academic week or course. Filter by status (`Missing Audio`, `Pending`, `Transcribed`, `Cancelled`), attach audio files to exact sessions, or toggle holiday cancellations. |
-| **Courses** | Add and edit courses with two focused tabs: **Basic & Timing** (color, instructor, schedule mode, per-course start/end dates, weekly slots, custom makeup dates) and **AI Knowledge & Prompts** (language, description, filename auto-detect keywords, aliases, glossary, base vocabulary, custom Stage 1/2 prompt overrides). |
-| **Upload & Files** | Drag-and-drop multiple `.m4a`, `.mp3`, `.wav`, `.ogg`, `.opus`, `.webm`, `.flac`, or `.mp4` files with resumable chunked uploads, link recordings to course sessions, add files to the transcription queue, or safely recycle audio after verifying transcripts. |
-| **Transcribe (Hub)** | Choose **Google Gemini Cloud** or **Local Whisper (Offline)**, tune model priority order, toggle **Stage 2 Academic Polish (`--polish`)**, adjust **Chunk Length (minutes)**, enable automatic sticky model fallback, and monitor live chunk-by-chunk SSE progress. Multiple submissions automatically queue in a **FIFO background queue**. |
-| **Transcripts** | Split-pane reader with synchronized audio player, clickable `[HH:MM:SS]` timestamps, live in-transcript search, **Raw Transcript / Polished Notes** view switcher (when Stage 2 notes exist), and 1-click export to **TXT**, **SRT**, and **Markdown (`.md`)**. |
-| **Lexicon** | Browse each course's base technical vocabulary and learned phonetic corrections accumulated over the semester, and manually add domain terms. |
-| **Settings Studio** | 4-tab control panel accessible from the header (and Mobile **More -> Settings**): **General & Calendar**, **API & Engine** (masked API key + Test Connection + Editable Model Catalog + Opt-in Geo-Guard), **Prompt Studio**, and **Security** (Change PIN). |
+| **Schedule** | Weekly/course-grouped sessions, status filters, audio linking, holiday toggles. |
+| **Courses** | **Basic & Timing** (color, instructor, dates, schedule mode, slots) + **AI Knowledge & Prompts** (language, keywords, glossary, custom Stage 1/2 prompts). |
+| **Upload & Files** | Resumable multi-file chunked upload (`.m4a`, `.mp3`, `.wav`, `.ogg`, `.opus`, `.webm`, `.flac`, `.mp4`), queue controls, safe audio trash. |
+| **Transcribe** | Cloud **Gemini** or offline **Local Whisper**, model order, Stage 2 `--polish`, chunk duration, sticky per-file fallback, live SSE + FIFO queue. |
+| **Transcripts** | Synced audio player, clickable `[HH:MM:SS]` jumps, search, Raw / Notes toggle, export to **TXT / SRT / MD**. |
+| **Lexicon** | Per-course base vocabulary and auto-learned phonetic rules. |
+| **Settings Studio** | **General & Calendar**, **API & Engine** (API key test, editable model catalog, Geo-Guard), **Prompt Studio**, **Security** (Change PIN). |
 
 ---
 
-## Flexible Calendars & Course Timing
+## Calendars & Course Timing
 
-Not every class fits a rigid 16-week timetable. Uni-Transcript adapts to how you actually study:
-
-- **Dual Calendars:** Switch between **Gregorian (ISO-8601)** and **Jalali (Solar Hijri)** in **Settings -> General & Calendar**. Existing semester and course dates auto-convert cleanly between calendars!
-- **Custom Week Start & Timezone:** Choose `Monday`, `Sunday`, or `Saturday` as your week start day and set any IANA timezone (e.g., `UTC`, `America/New_York`, `Europe/Berlin`, `Asia/Tehran`, `Asia/Tokyo`).
-- **Per-Course Date Bounds:** Leave a course's `Start Date` / `End Date` blank to inherit the global semester, or set custom dates for short workshops, half-semester modules, or late-starting seminars.
-- **Four Schedule Modes per Course:**
-  - **`weekly`** — Standard recurring weekly timetable slots (supports multiple slots on the same day with collision-free session keys like `cs101:2026-09-07@09:00` and `cs101:2026-09-07@14:00`).
-  - **`biweekly`** — Alternating every-2-weeks classes/labs (odd weeks 1, 3, 5... or even weeks 2, 4, 6...).
-  - **`ad_hoc`** — Explicit custom dates only (workshops, guest talks, review sessions).
-  - **`undated`** — Self-paced courses, online MOOCs, or recorded series with no calendar dates at all.
-- **Makeup & Extra Sessions:** Add custom dates directly inside any course's **Basic & Timing** editor (or via `POST /api/schedule/sessions/custom`).
+- **Dual Calendars:** Switch `Gregorian` <-> `Jalali` in **Settings -> General & Calendar** (auto-converts dates).
+- **Week & Timezone:** `Monday`/`Sunday`/`Saturday` week start + any IANA timezone.
+- **Course Bounds:** Inherit semester dates or override `Start Date` / `End Date` per course.
+- **Schedule Modes:** `weekly` (multi-slot same-day supported), `biweekly`, `ad_hoc`, `undated`.
 
 ---
 
-## Prompt Studio & Self-Improving Lexicon
+## Prompt Studio & Lexicon Memory
 
-### Prompt Studio (`Settings -> Prompt Studio`)
-Customize how the AI transcribes and polishes your lectures without touching code:
-- **1-Click Presets:**
-  - `English Academic (STEM / General)`
-  - `Bilingual Persian–English University Lecture`
-  - `General Verbatim (Non-STEM / Humanities / Meetings)`
-- **Editable Global Templates:** Full editors for **Stage 1 System Prompt**, **Stage 2 System Prompt**, and **Standalone Polish Template** with safe placeholder rendering (`{course_lexicon}`, `{learned_corrections}`, `{course_title}`, `{glossary}`, `{transcript_chunk}`).
-- **Per-Course Prompt Overrides:** Need special instructions for Organic Chemistry, Constitutional Law, or Statistical Inference? Set custom Stage 1 or Stage 2 prompts inside **Courses -> Edit -> AI Knowledge & Prompts**.
-
-### Closed-Loop Phonetic Memory
-When Stage 2 polishing runs, the model extracts technical mishearings (for example, `"New Man Pearson" -> "Neyman-Pearson"`) into `data/lexicon_memory.json`. Repeated corrections automatically promote to active rules and are injected into future Stage 1 prompts for that course. Language-aware normalization preserves English casing while applying Persian script unification only when Persian text is present.
+- **Prompt Studio:** 1-click presets (`English Academic`, `Bilingual Persian–English`, `General Verbatim`), editable global Stage 1/2/Polish templates, plus per-course prompt overrides.
+- **Phonetic Memory:** Stage 2 audits feed recurring term fixes into `data/lexicon_memory.json` for automatic injection into future Stage 1 runs.
 
 ---
 
 ## Mobile Companion & Recording Over LAN
 
-Open the QR code printed by `python run_dashboard.py` (or visit `http://<your-ip>:8000/?view=mobile`) on your phone:
-- **Upload existing recordings** from your phone over Wi-Fi using the chunked upload manager (works over plain HTTP).
-- **Record live classroom audio** directly in your phone browser, view your schedule, read transcripts with adjustable font sizes, switch between Raw & Polished Notes, browse course lexicons, and adjust quick settings.
-
-### Important Note on Mobile Microphone Permissions (HTTPS)
-Modern iOS Safari and Android Chrome **require HTTPS** (a secure context) to grant in-browser microphone access (`navigator.mediaDevices.getUserMedia`) over a LAN IP address like `192.168.1.10`.
-- Uploading pre-recorded voice memos works over plain `http://`.
-- To enable **live in-browser recording** on your phone over Wi-Fi:
-  1. Create a locally trusted certificate with [mkcert](https://github.com/FiloSottile/mkcert) (or place Caddy / Nginx / Tailscale HTTPS in front of port `8000`).
-  2. Add `SSL_CERTFILE` and `SSL_KEYFILE` to your `.env` file.
-  3. Restart `python run_dashboard.py` — the launcher automatically switches the pairing QR code to `https://`.
+Scan the terminal QR code (or open `http://<your-ip>:8000/?view=mobile`):
+- Audio uploads work over plain `http://`.
+- **Live in-browser mic recording on mobile** requires **HTTPS** (browser security rule on LAN IPs): generate certs via `mkcert` (or use Caddy/Nginx/Tailscale), set `SSL_CERTFILE` & `SSL_KEYFILE` in `.env`, and restart `run_dashboard.py`.
 
 ---
 
-## Power User CLI Reference
+## CLI & Local Whisper Models
 
-All web capabilities are also scriptable from the terminal.
-
-### 1. Cloud Gemini Transcription (`api_transcribe.py`)
+### Gemini Cloud (`api_transcribe.py`)
 
 ```bash
-# Verify FFmpeg chunking and pipeline logic locally with zero API calls
-python api_transcribe.py Voice/lecture.m4a --dry-run
-
-# Transcribe a single file (auto-detects course via linked schedule or filename keywords)
-python api_transcribe.py Voice/lecture.m4a -c auto
-
-# Transcribe with a specific course ID/alias and Stage 2 academic polishing
-python api_transcribe.py Voice/lecture.m4a -c intro_cs --polish
-
-# Resume an interrupted run reusing cached chunk transcripts
+python api_transcribe.py Voice/lecture.m4a --dry-run          # Verify FFmpeg + pipeline (no API call)
+python api_transcribe.py Voice/lecture.m4a -c auto --polish   # Auto-detect course + Stage 2 notes
 python api_transcribe.py Voice/lecture.m4a -c intro_cs --resume
-
-# Transcribe an entire folder using custom chunk duration (10 min = 600s)
 python api_transcribe.py Voice/ -s 600 --skip-existing
-
-# Submit an asynchronous Gemini Cloud Batch job and detach
 python api_transcribe.py Voice/ --batch --detach
-
-# Reconcile and download completed Gemini Batch jobs later
 python api_transcribe.py --check-batch
 ```
 
-Cloud Files API cache utilities: `--sync-cache`, `--prune-cache`, `--clean-cache`.
+### Local Whisper (`transcribe.py`) & Separate Model Downloads
 
-### 2. Offline Local Whisper Transcription (`transcribe.py`)
+Requires `pip install -r requirements-whisper.txt`. Auto-detects `cuda` / `mps` / `cpu`.
 
-Requires `pip install -r requirements-whisper.txt`. Automatically detects `cuda` / `mps` / `cpu` and auto-downloads the model checkpoint into `whisper_models/` if not already present.
+- **Auto or Separate Offline Download:** On first run, `transcribe.py` downloads missing checkpoints to `whisper_models/` (configurable via `WHISPER_MODELS_DIR`). You can also download the model files **separately in advance** (e.g., on another machine or browser) and place them directly in `whisper_models/` — `transcribe.py` detects existing local `.pt` files and loads offline with zero network calls.
+- **Supported Model Files:** Official **`openai-whisper` PyTorch checkpoints (`.pt`)** only *(CTranslate2 / `faster-whisper` or `ggml`/`gguf` `.bin` files are not used)*:
+
+| CLI Flag | Local File in `whisper_models/` | OpenAI Whisper Hub ID | Notes |
+|---|---|---|---|
+| `--model turbo` *(default)* | `large-v3-turbo.pt` | `turbo` | Recommended speed/accuracy balance |
+| `--model v3` | `large-v3.pt` | `large-v3` | Maximum multilingual accuracy |
 
 ```bash
-# Transcribe locally and save directly into the Web Studio output layout (output/<stem>/)
 python transcribe.py Voice/lecture.m4a --course intro_cs --model turbo --out-dir output --enhance
-
-# Force a specific language and compute device
 python transcribe.py Voice/lecture.m4a --language en --device auto --model v3 --out-dir output
 ```
 
-### 3. Standalone Study-Note Polisher (`polish_notes.py`)
-
-Prepares clean, token-optimized study-note prompts for external LLMs (NotebookLM, Claude, ChatGPT) with cross-platform clipboard support (`clip` on Windows, `pbcopy` on macOS, `xclip`/`xsel` on Linux) or direct Gemini API polishing:
+### Study-Note Polisher (`polish_notes.py`)
 
 ```bash
-# Copy polished study-note prompt to system clipboard
 python polish_notes.py output/lecture/lecture_raw.txt --course intro_cs --clip
-
-# Polish directly via Gemini API
 python polish_notes.py output/lecture/lecture_raw.txt --course intro_cs --api gemini
 ```
 
 ---
 
-## Self-Hosting, `.env` & Data Architecture
+## Configuration (`.env`) & Data Layout
 
-### Environment Variables (`.env`)
-
-Copy `.env.example` to `.env` to customize deployment behavior. Every setting is optional:
-
-| Variable | Default | Description |
+| Env Variable | Default | Purpose |
 |---|---|---|
-| `GEMINI_API_KEY` | *(empty)* | Google Gemini API key (can also be set in **Settings -> API & Engine**). |
-| `DATA_DIR` | `data` | Directory holding all mutable user configs, schedules, lexicons, auth, and logs. |
-| `VOICE_DIR` | `Voice` | Directory for uploaded/recorded lecture audio files. |
-| `OUTPUT_DIR` | `output` | Directory for generated transcripts, SRT subtitles, and polished notes. |
-| `HOST` / `PORT` | `0.0.0.0` / `8000` | Server bind address and port. |
-| `ROOT_PATH` | *(empty)* | Subpath prefix when hosted behind a reverse proxy (e.g. `/uni-transcript`). |
-| `SSL_CERTFILE` / `SSL_KEYFILE` | *(empty)* | Optional PEM cert/key paths to serve native HTTPS. |
-| `HTTPS_ONLY` | `false` | Force `Secure` flag on session cookies behind an HTTPS reverse proxy. |
-| `ALLOWED_ORIGINS` | *(localhost + LAN regex)* | Comma-separated CORS allowlist. |
-| `TRUST_PROXY_HEADERS` | `false` | Set `true` behind Nginx/Caddy/Cloudflare so rate limiting uses `X-Forwarded-For`. |
-| `MAX_UPLOAD_CHUNK_MB` | `25` | Maximum size (MB) accepted per uploaded audio slice. |
-| `MAX_UPLOAD_TOTAL_CHUNKS` | `500` | Maximum chunks allowed per uploaded file. |
-| `GEO_GUARD_ENABLED` | `false` | Opt-in fail-closed IPv4 region check before cloud API calls. |
-| `GEO_GUARD_BLOCKED_COUNTRIES` | `IR` | Comma-separated ISO country codes blocked when Geo-Guard is enabled. |
+| `GEMINI_API_KEY` | *(empty)* | Gemini API key (or set via Settings UI) |
+| `DATA_DIR` / `VOICE_DIR` / `OUTPUT_DIR` | `data` / `Voice` / `output` | Mutable configs, audio, and transcript directories |
+| `WHISPER_MODELS_DIR` | `whisper_models` | Directory containing local Whisper `.pt` checkpoints |
+| `HOST` / `PORT` / `ROOT_PATH` | `0.0.0.0` / `8000` / *(empty)* | Bind address, port, and reverse-proxy subpath |
+| `SSL_CERTFILE` / `SSL_KEYFILE` / `HTTPS_ONLY` | *(empty)* / `false` | Direct TLS certs or secure cookie behind HTTPS proxy |
+| `ALLOWED_ORIGINS` / `TRUST_PROXY_HEADERS` | *(local+LAN)* / `false` | CORS allowlist and `X-Forwarded-For` trust |
+| `MAX_UPLOAD_CHUNK_MB` / `MAX_UPLOAD_TOTAL_CHUNKS` | `25` / `500` | Upload safety caps |
+| `GEO_GUARD_ENABLED` / `GEO_GUARD_BLOCKED_COUNTRIES` | `false` / `IR` | Opt-in outbound region guard |
 
-### Clean Data vs. Template Separation
-
-Your personal data is strictly isolated from Git-tracked code so `git pull` upgrades never cause merge conflicts or overwrite your setup:
-
-| Path | Tracked in Git? | Role |
-|---|---|---|
-| `templates/*.example.json` | Yes | Clean English/Gregorian starter templates for fresh clones |
-| `data/app_config.json` | No (`data/` gitignored) | UI language, calendar, timezone, Geo-Guard, engine defaults, stored API key |
-| `data/courses_config.json` | No | Per-course descriptions, languages, keywords, aliases, glossaries, custom prompts |
-| `data/course_schedule.json` | No | Semester bounds, courses, weekly/biweekly/custom slots, overrides, audio links |
-| `data/prompts_config.json` | No | Global Stage 1, Stage 2, Polish templates & presets |
-| `data/models_config.json` | No | Editable Gemini & Local Whisper model catalog |
-| `data/lexicon_memory.json` | No | Closed-loop course vocabulary & learned phonetic rules |
-| `data/.web_auth.json` | No | Salted `scrypt`-hashed access PIN |
-| `data/.web_sessions.json` | No | Persisted TTL session tokens (survives server restarts) |
-| `data/server.log` | No | Rotating server log (`5 MB x 3` backups) |
-| `data/.trash/` | No | Automatic fallback trash directory on headless Linux servers |
-
-> **Healthcheck Endpoint:** `GET /healthz` returns lightweight unauthenticated status (`{"status": "ok", "ffmpeg_ok": true, "whisper_available": ...}`) for uptime monitors and reverse proxies.
+- **Git-tracked templates:** `templates/*.example.json`
+- **Local runtime state (`data/`, gitignored):** `app_config.json`, `courses_config.json`, `course_schedule.json`, `prompts_config.json`, `models_config.json`, `lexicon_memory.json`, `.web_auth.json` (`scrypt`), `.web_sessions.json`, `server.log`, `.trash/`.
+- **Healthcheck:** `GET /healthz` returns unauthenticated server, FFmpeg, and Whisper availability status.
 
 ---
 
-## Troubleshooting & FAQ
+## Troubleshooting & Tests
 
-- **FFmpeg not found on startup / `/healthz` reports `"ffmpeg_ok": false`:**
-  Install FFmpeg (`winget install Gyan.FFmpeg` / `brew install ffmpeg` / `sudo apt install ffmpeg`), restart your terminal so `PATH` refreshes, and verify `ffmpeg -version` and `ffprobe -version`.
-- **I forgot my PIN:**
-  Stop the server, delete `data/.web_auth.json`, and restart `python run_dashboard.py`. The PIN resets to `123456`, and you can set a new one in **Settings -> Security**.
-- **A Gemini model returns 429 (quota exhausted) or 404 (not found):**
-  Open **Settings -> API & Engine** to edit or reorder your Gemini Model Catalog (e.g., place `gemini-2.5-flash` first and `gemini-2.5-flash-lite` as fallback). During multi-chunk lectures, sticky per-file fallback automatically stays on the first working fallback model instead of repeatedly hitting the failing model on every chunk.
-- **Geo-Guard blocks my connection or fails behind a corporate firewall:**
-  Geo-Guard is disabled by default on fresh installs. If you turned it on and no longer need it, toggle it off in **Settings -> API & Engine** (or set `"geo_guard_enabled": false` in `data/app_config.json`).
-- **How do I update to a newer version without losing my courses or transcripts?**
-  Simply run `git pull` and `pip install -r requirements.txt`. All your courses, prompts, schedules, lexicons, audio, and transcripts live in gitignored `data/`, `Voice/`, and `output/` folders.
-
----
-
-## Testing & Contributing
-
-Run the full automated unit and integration test suite:
+- **FFmpeg missing:** Install FFmpeg and reopen terminal (`ffmpeg -version`).
+- **Forgot PIN:** Stop server, delete `data/.web_auth.json`, restart (`123456`).
+- **Updates:** Run `git pull` and `pip install -r requirements.txt` — `data/`, `Voice/`, and `output/` stay untouched.
 
 ```bash
 python -m unittest discover -p "test_*.py" -v
-```
-
-Syntax-check all frontend JavaScript modules (requires Node.js):
-
-```bash
 node --check static/js/icons.js static/js/i18n.js static/js/ui_effects.js static/js/settings_studio.js static/js/upload_manager.js static/js/app.js static/js/mobile.js
 ```
-
-Contributions, bug reports, new prompt presets, and locale translations are welcome — feel free to open an issue or pull request!
 
 ---
 
