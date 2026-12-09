@@ -1,0 +1,23 @@
+{
+  "version": "1.1.0",
+  "description": "Closed-loop course lexicon and phonetic error correction store",
+  "courses": {
+    "general": {
+      "base_lexicon": [],
+      "learned_corrections": {}
+    },
+    "intro_cs": {
+      "base_lexicon": [
+        "Big-O",
+        "recursion",
+        "hash table",
+        "binary search tree",
+        "BFS",
+        "DFS",
+        "Dijkstra",
+        "dynamic programming"
+      ],
+      "learned_corrections": {}
+    }
+  }
+}

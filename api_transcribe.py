@@ -277,14 +277,55 @@ STAGE_1_SYSTEM_PROMPT = _PROMPTS_CFG.get("stage_1_system_prompt", "")
 STAGE_2_SYSTEM_PROMPT = _PROMPTS_CFG.get("stage_2_system_prompt", "")
 
 
-def get_stage1_system_prompt() -> str:
+def get_supported_models() -> List[Dict[str, Any]]:
+    """Loads active Gemini models dynamically from data/models_config.json."""
+    try:
+        cfg = config_loader.load_models_config()
+        models = [m for m in cfg.get("models", []) if isinstance(m, dict) and m.get("enabled", True)]
+        if models:
+            return sorted(models, key=lambda x: int(x.get("rank", 99)))
+    except Exception:
+        pass
+    return list(SUPPORTED_MODELS)
+
+
+def get_whisper_models() -> List[Dict[str, Any]]:
+    """Loads configured local Whisper models dynamically from data/models_config.json."""
+    try:
+        cfg = config_loader.load_models_config()
+        return [m for m in cfg.get("whisper_models", []) if isinstance(m, dict) and m.get("enabled", True)]
+    except Exception:
+        return []
+
+
+def get_stage1_system_prompt(course_key: Optional[str] = None) -> str:
+    """Returns per-course custom Stage 1 prompt if set, otherwise global prompts_config.json."""
+    if course_key:
+        courses = load_courses_config().get("courses", {})
+        entry = courses.get(str(course_key).strip().lower(), {})
+        if isinstance(entry, dict) and str(entry.get("custom_stage1_prompt", "")).strip():
+            return str(entry["custom_stage1_prompt"])
     cfg = load_prompts_config()
     return cfg.get("stage_1_system_prompt") or STAGE_1_SYSTEM_PROMPT
 
 
-def get_stage2_system_prompt() -> str:
+def get_stage2_system_prompt(course_key: Optional[str] = None) -> str:
+    """Returns per-course custom Stage 2 prompt if set, otherwise global prompts_config.json."""
+    if course_key:
+        courses = load_courses_config().get("courses", {})
+        entry = courses.get(str(course_key).strip().lower(), {})
+        if isinstance(entry, dict) and str(entry.get("custom_stage2_prompt", "")).strip():
+            return str(entry["custom_stage2_prompt"])
     cfg = load_prompts_config()
     return cfg.get("stage_2_system_prompt") or STAGE_2_SYSTEM_PROMPT
+
+
+def render_stage1_prompt(course_key: str, memory_data: dict) -> str:
+    """Safely renders Stage 1 system prompt without crashing on user-written curly braces."""
+    tpl = get_stage1_system_prompt(course_key=course_key)
+    lex_str = format_prompt_lexicon(memory_data, course_key)
+    corr_str = format_prompt_corrections(memory_data, course_key, max_rules=30)
+    return tpl.replace("{course_lexicon}", lex_str).replace("{learned_corrections}", corr_str)
 
 
 # ==============================================================================
@@ -367,8 +408,15 @@ def update_lexicon_with_audits(
             raw_corrected = item.get("corrected", "")
             rule_type = item.get("type", "phonetic")
 
-            norm_misheard = normalize_persian_text(raw_misheard)
-            norm_corrected = normalize_persian_text(raw_corrected)
+            # Language-aware normalization: apply Persian script unification only when text
+            # contains Arabic/Persian script or course language is Persian/bilingual.
+            has_persian_script = bool(re.search(r"[\u0600-\u06FF]", f"{raw_misheard} {raw_corrected}"))
+            if has_persian_script:
+                norm_misheard = normalize_persian_text(raw_misheard)
+                norm_corrected = normalize_persian_text(raw_corrected)
+            else:
+                norm_misheard = re.sub(r"\s+", " ", str(raw_misheard or "").strip())
+                norm_corrected = re.sub(r"\s+", " ", str(raw_corrected or "").strip())
 
             if not norm_misheard or not norm_corrected or norm_misheard == norm_corrected:
                 continue
@@ -557,26 +605,58 @@ def run_stage0_audio_conditioning(
 # ==============================================================================
 
 _GENAI_CLIENT: Optional[Any] = None
+_GENAI_CLIENT_KEY: Optional[str] = None
+
+
+def reset_genai_client() -> None:
+    """Clears cached Gemini client so newly saved API keys take effect immediately."""
+    global _GENAI_CLIENT, _GENAI_CLIENT_KEY
+    _GENAI_CLIENT = None
+    _GENAI_CLIENT_KEY = None
 
 
 def get_genai_client(api_key: Optional[str] = None) -> Any:
-    global _GENAI_CLIENT
-    if _GENAI_CLIENT is not None:
-        return _GENAI_CLIENT
-
+    global _GENAI_CLIENT, _GENAI_CLIENT_KEY
     if not HAS_GENAI:
         raise RuntimeError("google-genai package is not installed.")
 
-    key = api_key or os.environ.get("GEMINI_API_KEY")
+    key = config_loader.get_gemini_api_key(api_key)
     if not key:
-        raise ValueError("GEMINI_API_KEY is not set.")
+        raise ValueError("GEMINI_API_KEY is not set. Configure it in Settings -> API & Engine or in .env.")
+
+    if _GENAI_CLIENT is not None and _GENAI_CLIENT_KEY == key:
+        return _GENAI_CLIENT
 
     http_opts = None
     if hasattr(types, "HttpOptions"):
         # Note: google.genai types.HttpOptions timeout is in milliseconds (180,000 ms = 3 minutes)
         http_opts = types.HttpOptions(timeout=180000)
     _GENAI_CLIENT = genai.Client(api_key=key, http_options=http_opts) if http_opts else genai.Client(api_key=key)
+    _GENAI_CLIENT_KEY = key
     return _GENAI_CLIENT
+
+
+def test_gemini_connection(api_key: Optional[str] = None) -> dict:
+    """Tests connectivity and validity of a Gemini API key by listing models."""
+    if not HAS_GENAI:
+        return {"ok": False, "error": "google-genai package is not installed."}
+    key = config_loader.get_gemini_api_key(api_key)
+    if not key:
+        return {"ok": False, "error": "No Gemini API key configured."}
+    try:
+        verify_outbound_ip()
+        http_opts = types.HttpOptions(timeout=15000) if hasattr(types, "HttpOptions") else None
+        client = genai.Client(api_key=key, http_options=http_opts) if http_opts else genai.Client(api_key=key)
+        sample = []
+        for m in client.models.list():
+            name = getattr(m, "name", None)
+            if name:
+                sample.append(str(name).replace("models/", ""))
+            if len(sample) >= 5:
+                break
+        return {"ok": True, "sample_models": sample}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
 
 
 def extract_text_from_response(res: Any) -> str:
@@ -933,10 +1013,7 @@ def execute_stage1_chunk(
         return "[00:00:00] [Dry Run Stage 1 Transcription] متن شبیه‌سازی‌شده پیاده‌سازی صوت.", "dry-run"
 
     client = get_genai_client()
-    prompt = get_stage1_system_prompt().format(
-        course_lexicon=format_prompt_lexicon(memory_data, course_key),
-        learned_corrections=format_prompt_corrections(memory_data, course_key, max_rules=30)
-    )
+    prompt = render_stage1_prompt(course_key, memory_data)
 
     uploaded_file = upload_and_wait_active(client, chunk_path, logger=logger)
     try:
@@ -979,7 +1056,7 @@ def execute_stage2_chunk(
         return "", [], "skipped"
 
     client = get_genai_client()
-    prompt = get_stage2_system_prompt() + f"\n\n### متن خام برای ویرایش:\n{raw_transcript}"
+    prompt = get_stage2_system_prompt(course_key=course_key) + f"\n\n### Raw Transcript:\n{raw_transcript}"
 
     active_model = resolve_model_name(model_name)
     if "transcribe" in active_model:
@@ -1022,8 +1099,8 @@ def execute_stage2_chunk(
 # 4B. CLOUD BATCH PREDICTION ENGINE & MANIFEST TTL CACHING
 # ==============================================================================
 
-BATCH_MANIFEST_FILE = Path(".batch_manifest.json")
-BATCH_REGISTRY_FILE = Path(".batch_registry.json")
+BATCH_MANIFEST_FILE = config_loader.BATCH_MANIFEST_PATH
+BATCH_REGISTRY_FILE = config_loader.BATCH_REGISTRY_PATH
 
 
 def compute_file_sha256(file_path: Path) -> str:
@@ -1246,9 +1323,21 @@ def _extract_short_error(err_text: str) -> str:
     return clean[:45]
 
 
+def get_default_model() -> str:
+    """Returns the active default Gemini model from models_config.json (safe fallback)."""
+    try:
+        cfg = config_loader.load_models_config()
+        dm = str(cfg.get("default_model", "") or "").strip()
+        if dm:
+            return dm
+    except Exception:
+        pass
+    return DEFAULT_MODEL
+
+
 def get_model_rpm(model_id: str) -> int:
     resolved = resolve_model_name(model_id)
-    for m in SUPPORTED_MODELS:
+    for m in get_supported_models() + SUPPORTED_MODELS:
         if m["id"] == resolved or resolve_model_name(m["id"]) == resolved:
             return m.get("rpm", 5)
     return 5
@@ -1268,7 +1357,8 @@ def submit_direct_pipeline(
     progress_callback: Optional[Callable[[Dict[str, Any]], None]] = None,
     logger: Optional[SessionLogger] = None,
     cancel_event: Optional[Any] = None,
-    resume: bool = True
+    resume: bool = True,
+    polish: bool = False
 ) -> dict:
     """
     Executes serial, chunk-by-chunk transcription using modern google.genai
@@ -1299,7 +1389,8 @@ def submit_direct_pipeline(
     models_pool.insert(0, active_model)
 
     if auto_fallback:
-        default_chain = [m["id"] for m in sorted(SUPPORTED_MODELS, key=lambda x: x.get("rank", 99))]
+        dynamic_models = get_supported_models()
+        default_chain = [m["id"] for m in sorted(dynamic_models, key=lambda x: x.get("rank", 99))]
         for m in default_chain:
             res_m = resolve_model_name(m)
             if res_m not in models_pool:
@@ -1343,10 +1434,7 @@ def submit_direct_pipeline(
             audio_path, scratch_dir, segment_time_sec, logger=logger
         )
 
-        prompt = get_stage1_system_prompt().format(
-            course_lexicon=format_prompt_lexicon(memory_data, course_resolved),
-            learned_corrections=format_prompt_corrections(memory_data, course_resolved, max_rules=30)
-        )
+        prompt = render_stage1_prompt(course_resolved, memory_data)
 
         cumulative_offset = 0.0
         for idx, (chunk_file, duration) in enumerate(chunks_with_durations):
@@ -1442,20 +1530,35 @@ def submit_direct_pipeline(
                 encoding="utf-8"
             )
 
+            if polish and not dry_run:
+                try:
+                    polished_md, audits, _s2_model = run_stage2_polish_and_audit(
+                        raw_transcript=joined_text,
+                        course_key=course_key_val,
+                        model_name=used_m,
+                        logger=logger,
+                    )
+                    if polished_md:
+                        notes_out_path = lecture_dir / f"{target_stem}_notes.md"
+                        notes_out_path.write_text(f"{frontmatter}{polished_md}\n", encoding="utf-8")
+                    if audits:
+                        update_lexicon_with_audits(
+                            memory_path=None,
+                            course_key=course_key_val,
+                            audit_items=audits,
+                            lecture_id=target_stem,
+                            logger=logger,
+                        )
+                except Exception as p_err:
+                    if logger:
+                        logger.log(f"Stage 2 polish skipped for {target_stem}: {p_err}", level="WARNING")
+
             deliverable_paths.append({
                 "stem": target_stem,
                 "raw_txt": str(raw_out_path),
                 "srt": str(srt_out_path),
                 "log": str(log_out_path)
             })
-
-            try:
-                from course_schedule import link_audio_to_session, guess_jalali_date_from_filename
-                guessed_date = guess_jalali_date_from_filename(target_stem)
-                if guessed_date and course_key_val and course_key_val != "auto":
-                    link_audio_to_session(course_key_val, guessed_date, [first_item["source_audio"]])
-            except Exception:
-                pass
 
             if progress_callback:
                 progress_callback({
@@ -1800,10 +1903,7 @@ def submit_batch_pipeline(
             audio_path, scratch_dir, segment_time_sec, logger=logger
         )
 
-        prompt = get_stage1_system_prompt().format(
-            course_lexicon=format_prompt_lexicon(memory_data, course_resolved),
-            learned_corrections=format_prompt_corrections(memory_data, course_resolved, max_rules=30)
-        )
+        prompt = render_stage1_prompt(course_resolved, memory_data)
 
         cumulative_offset = 0.0
         for idx, (chunk_file, duration) in enumerate(chunks_with_durations):
@@ -2896,8 +2996,8 @@ def main():
     )
     parser.add_argument(
         "-m", "--model",
-        default=DEFAULT_MODEL,
-        help="Primary model or alias: lite, 3.6, transcribe, 3.5, 3.8, pro (default: lite)"
+        default=get_default_model(),
+        help="Primary model or alias (defaults to models_config.json default_model)"
     )
     parser.add_argument(
         "-s", "--segment-time",

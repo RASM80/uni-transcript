@@ -1,0 +1,62 @@
+{
+  "version": "2.0",
+  "courses": {
+    "general": {
+      "title": "General / Unassigned",
+      "description": "General academic lectures, seminars, and unclassified recordings.",
+      "language": "en",
+      "aliases": ["general", "g"],
+      "filename_keywords": [],
+      "whisper_prompt": "Academic university lecture with technical terminology, clear punctuation, and standard mathematical notation.",
+      "glossary": "",
+      "base_lexicon": [],
+      "custom_stage1_prompt": "",
+      "custom_stage2_prompt": ""
+    },
+    "intro_cs": {
+      "title": "Introduction to Computer Science",
+      "description": "Algorithms, data structures, complexity analysis, recursion, graphs, and dynamic programming.",
+      "language": "en",
+      "aliases": ["cs", "cs101", "intro_cs"],
+      "filename_keywords": ["cs101", "algo", "algorithms", "intro_cs"],
+      "whisper_prompt": "Computer science lecture covering Big-O notation, recursion, hash tables, binary trees, BFS, DFS, Dijkstra, and dynamic programming.",
+      "glossary": "- Big-O: Asymptotic upper bound on time or space complexity\n- BFS / DFS: Breadth-First Search / Depth-First Search\n- DP: Dynamic Programming",
+      "base_lexicon": [
+        "Big-O",
+        "recursion",
+        "hash table",
+        "binary search tree",
+        "BFS",
+        "DFS",
+        "Dijkstra",
+        "dynamic programming"
+      ],
+      "custom_stage1_prompt": "",
+      "custom_stage2_prompt": ""
+    }
+  },
+  "default_schedule_courses": [
+    {
+      "id": "intro_cs",
+      "title": "Introduction to Computer Science",
+      "instructor": "Prof. Ada Lovelace",
+      "color": "#3b82f6",
+      "schedule_mode": "weekly",
+      "start_date": "",
+      "end_date": "",
+      "slots": [
+        {
+          "day": 0,
+          "start_time": "10:00",
+          "end_time": "11:30"
+        },
+        {
+          "day": 2,
+          "start_time": "10:00",
+          "end_time": "11:30"
+        }
+      ],
+      "custom_dates": []
+    }
+  ]
+}

@@ -98,10 +98,17 @@ const PERSIAN_DAYS = [
 
 function toPersianDigits(num) {
     if (num === null || num === undefined) return "";
+    if (window.I18n && typeof window.I18n.formatDigits === "function") {
+        return window.I18n.formatDigits(num);
+    }
     const farsiDigits = ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"];
     return String(num).replace(/[0-9]/g, (w) => farsiDigits[+w]);
 }
 window.toPersianDigits = toPersianDigits;
+
+function _tr(key, fallback) {
+    return window.I18n ? window.I18n.t(key, fallback) : (fallback || key);
+}
 
 // ==============================================================================
 // 1. INITIALIZATION & AUTH GATE
@@ -139,11 +146,31 @@ async function initAuthenticatedApp() {
         setupTranscripts();
         setupBatchHubListeners();
 
+        const btnOpenSettings = document.getElementById("btnOpenSettings");
+        if (btnOpenSettings && window.SettingsStudio) {
+            btnOpenSettings.addEventListener("click", () => window.SettingsStudio.open("settingsPaneGeneral"));
+        }
+
+        window.addEventListener("uni:config-updated", async () => {
+            await checkSystemStatus();
+            await loadCourses();
+            await loadSchedule(activeScheduleFilter === "all_semester");
+            if (typeof loadBatchModels === "function") await loadBatchModels();
+        });
+
+        window.addEventListener("uni:lang-changed", () => {
+            if (currentScheduleData) renderSessionsGrid(activeScheduleFilter);
+            if (currentCoursesData && currentCoursesData.length) loadCourses();
+        });
+
         // Auto-sync status every 30 seconds (bound once)
         setInterval(checkSystemStatus, 30000);
     }
 
     // Load fresh initial data on every login
+    if (window.SettingsStudio) {
+        await window.SettingsStudio.syncFromAppConfig();
+    }
     await checkSystemStatus();
     await loadCourses();
     await loadSchedule();
@@ -184,10 +211,11 @@ function handleUnauthorized() {
 }
 
 async function apiFetch(url, options = {}) {
-    const res = await fetch(url, options);
+    const resolvedUrl = (window.apiUrl && typeof window.apiUrl === "function") ? window.apiUrl(url) : url;
+    const res = await fetch(resolvedUrl, options);
     if (res.status === 401) {
         handleUnauthorized();
-        throw new Error("نیاز به احراز هویت است.");
+        throw new Error("Authentication required.");
     }
     return res;
 }
@@ -300,6 +328,9 @@ async function checkSystemStatus() {
     try {
         const res = await apiFetch("/api/status");
         const data = await res.json();
+        if (data.root_path && window.I18n && typeof window.I18n.setBasePath === "function") {
+            window.I18n.setBasePath(data.root_path);
+        }
 
         // Geo Status (preserve status-indicator class!)
         const geo = data.geo || {};
@@ -307,15 +338,19 @@ async function checkSystemStatus() {
 
         if (geo.is_iran) {
             geoPill.classList.add("status-blocked");
-            geoText.innerHTML = `${window.icon("shield-alert", "ui-icon-sm")}<span>آی‌پی ایران (مسدود)</span>`;
+            geoText.innerHTML = `${window.icon("shield-alert", "ui-icon-sm")}<span>${window.I18n ? window.I18n.t("geo_blocked") : "آی‌پی ایران (مسدود)"}</span>`;
             iranGeoAlert.classList.remove("hidden");
+        } else if (geo.status === "disabled") {
+            geoPill.classList.add("status-disabled");
+            geoText.innerHTML = `${window.icon("globe", "ui-icon-sm")}<span>${window.I18n ? window.I18n.t("geo_disabled") : "اتصال مستقیم"}</span>`;
+            iranGeoAlert.classList.add("hidden");
         } else if (geo.status === "ok") {
             geoPill.classList.add("status-ok");
-            geoText.innerHTML = `${window.icon("shield-check", "ui-icon-sm")}<span>اتصال امن (${escapeHtml(geo.country || "")})</span>`;
+            geoText.innerHTML = `${window.icon("shield-check", "ui-icon-sm")}<span>${window.I18n ? window.I18n.t("geo_ok") : "اتصال امن"} (${escapeHtml(geo.country || "")})</span>`;
             iranGeoAlert.classList.add("hidden");
         } else {
             geoPill.classList.add("status-checking");
-            geoText.innerHTML = `${window.icon("alert-triangle", "ui-icon-sm")}<span>بررسی شبکه</span>`;
+            geoText.innerHTML = `${window.icon("alert-triangle", "ui-icon-sm")}<span>${window.I18n ? window.I18n.t("geo_checking") : "بررسی شبکه"}</span>`;
             iranGeoAlert.classList.add("hidden");
         }
 
@@ -475,22 +510,22 @@ function renderSessionCardHtml(s) {
 
     if (s.is_today) {
         statusBadgeClass = "status-upcoming";
-        statusText = "جلسه امروز";
+        statusText = _tr("status_today", "جلسه امروز");
     } else if (s.is_future_week && !s.is_past) {
         statusBadgeClass = "status-upcoming";
-        statusText = "جلسه آینده";
+        statusText = _tr("status_upcoming", "جلسه آینده");
     } else if (s.state === "Recorded & Transcribed") {
         statusBadgeClass = "status-transcribed";
-        statusText = "پیاده‌سازی شده";
+        statusText = _tr("status_transcribed", "پیاده‌سازی شده");
     } else if (s.state === "Pending Processing") {
         statusBadgeClass = "status-pending";
-        statusText = "در انتظار پردازش";
+        statusText = _tr("status_pending", "در انتظار پردازش");
     } else if (s.state === "Missing Recording") {
         statusBadgeClass = "status-missing";
-        statusText = "بدون صوت";
+        statusText = _tr("status_missing", "بدون صوت");
     } else if (s.state === "Cancelled / Off") {
         statusBadgeClass = "status-cancelled";
-        statusText = "تعطیل یا لغو";
+        statusText = _tr("status_cancelled", "تعطیل یا لغو");
     }
 
     const isCancelled = s.state === "Cancelled / Off";
@@ -558,7 +593,7 @@ function renderSessionCardHtml(s) {
     }
 
     return `
-        <div class="session-card ${s.is_today ? 'is-today-card' : ''}" style="border-right-color: ${s.course_color}">
+        <div class="session-card ${s.is_today ? 'is-today-card' : ''}" style="border-inline-start-color: ${s.course_color}">
             <div>
                 <div class="session-meta-top">
                     <span class="session-course-title">${escapeHtml(s.course_title)}</span>
@@ -566,9 +601,9 @@ function renderSessionCardHtml(s) {
                 </div>
                 <div class="session-datetime tabular-nums">
                     ${window.icon("calendar", "ui-icon-sm")}
-                    <span>${s.jalali_formatted} (${s.day_name}) | ${s.start_time} تا ${s.end_time}</span>
+                    <span>${escapeHtml(s.display_date || s.jalali_formatted)} (${escapeHtml(s.day_name)}) | ${s.start_time} ${_tr("to_word", "تا")} ${s.end_time}${s.custom_label ? " · " + escapeHtml(s.custom_label) : ""}</span>
                 </div>
-                ${s.instructor ? `<div class="session-datetime">${window.icon("graduation-cap", "ui-icon-sm")}<span>مدرس: ${escapeHtml(s.instructor)}</span></div>` : ""}
+                ${s.instructor ? `<div class="session-datetime">${window.icon("graduation-cap", "ui-icon-sm")}<span>${_tr("instructor_label", "مدرس")}: ${escapeHtml(s.instructor)}</span></div>` : ""}
                 ${hasAudio ? `
                     <div class="session-audio-indicators" style="margin-top:8px; display:flex; flex-direction:column; gap:5px;">
                         ${audioBadgesHtml}
@@ -577,12 +612,12 @@ function renderSessionCardHtml(s) {
             </div>
 
             <div class="session-actions">
-                <button class="btn-secondary btn-sm" onclick="openAttachSessionAudioModal('${s.course_id}', '${s.jalali_date}', '${escapeHtml(s.course_title)}')">
+                <button class="btn-secondary btn-sm" onclick="openAttachSessionAudioModal('${escapeHtml(s.course_id)}', '${escapeHtml(s.jalali_date)}', '${escapeHtml(s.course_title)}', '${escapeHtml(s.session_key || "")}')">
                     ${window.icon("link", "ui-icon-sm")}
-                    <span>اتصال صوت (${toPersianDigits(linkedAudioCount)})</span>
+                    <span>${_tr("btn_attach_audio", "اتصال صوت")} (${toPersianDigits(linkedAudioCount)})</span>
                 </button>
-                <button class="btn-secondary btn-sm" onclick="toggleCancellation('${s.course_id}', '${s.jalali_date}', ${!isCancelled})">
-                    ${isCancelled ? "فعال‌سازی" : "لغو کلاس"}
+                <button class="btn-secondary btn-sm" onclick="toggleCancellation('${escapeHtml(s.course_id)}', '${escapeHtml(s.jalali_date)}', ${!isCancelled}, '${escapeHtml(s.session_key || "")}')">
+                    ${isCancelled ? _tr("btn_activate_class", "فعال‌سازی") : _tr("btn_cancel_class", "لغو کلاس")}
                 </button>
                 ${viewTranscriptBtn}
             </div>
@@ -805,7 +840,7 @@ window.toggleAccordion = function(headerEl) {
     }
 };
 
-window.toggleCancellation = async function(courseId, dateJalali, isCancelled) {
+window.toggleCancellation = async function(courseId, dateJalali, isCancelled, sessionKey = "") {
     try {
         const res = await apiFetch("/api/schedule/override", {
             method: "POST",
@@ -813,15 +848,16 @@ window.toggleCancellation = async function(courseId, dateJalali, isCancelled) {
             body: JSON.stringify({
                 course_id: courseId,
                 date_jalali: dateJalali,
+                session_key: sessionKey || undefined,
                 is_cancelled: isCancelled,
-                reason: isCancelled ? "لغو شده توسط دانشجو" : ""
+                reason: isCancelled ? "Cancelled by user" : ""
             })
         });
         if (!res.ok) {
             const err = await res.json();
-            throw new Error(err.detail || "خطا در تغییر وضعیت");
+            throw new Error(err.detail || "Failed to update session status");
         }
-        showToast(isCancelled ? "جلسه لغو شد." : "جلسه مجدداً فعال شد.", "success");
+        showToast(isCancelled ? _tr("status_cancelled", "جلسه لغو شد.") : _tr("btn_activate_class", "جلسه مجدداً فعال شد."), "success");
         await loadSchedule(activeScheduleFilter === "all_semester");
     } catch (err) {
         showToast(err.message, "danger");
@@ -860,6 +896,31 @@ function setupCoursesListeners() {
         });
     });
 
+    // Course modal sub-tabs (Basic & Timing vs AI Knowledge & Prompts)
+    document.querySelectorAll("[data-course-tab]").forEach(btn => {
+        btn.addEventListener("click", () => {
+            const target = btn.dataset.courseTab;
+            document.querySelectorAll("[data-course-tab]").forEach(b => b.classList.toggle("active", b === btn));
+            document.querySelectorAll("#modalCourse .modal-subpane").forEach(p => p.classList.toggle("active", p.id === target));
+        });
+    });
+
+    const schedModeSel = document.getElementById("inputCourseScheduleMode");
+    if (schedModeSel) {
+        schedModeSel.addEventListener("change", () => {
+            const parityRow = document.getElementById("courseParityRow");
+            if (parityRow) parityRow.classList.toggle("hidden", schedModeSel.value !== "biweekly");
+        });
+    }
+
+    const btnAddCustomDateRow = document.getElementById("btnAddCustomDateRow");
+    if (btnAddCustomDateRow) {
+        btnAddCustomDateRow.addEventListener("click", () => {
+            const c = document.getElementById("customDatesContainer");
+            if (c) c.appendChild(createCustomDateRowElement());
+        });
+    }
+
     formCourse.addEventListener("submit", async (e) => {
         e.preventDefault();
         const errorBox = document.getElementById("courseModalError");
@@ -870,6 +931,11 @@ function setupCoursesListeners() {
         const id = document.getElementById("inputCourseId").value.trim();
         const instructor = document.getElementById("inputCourseInstructor").value.trim();
         const color = document.getElementById("inputCourseColor").value;
+
+        const schedule_mode = document.getElementById("inputCourseScheduleMode")?.value || "weekly";
+        const start_date = document.getElementById("inputCourseStartDate")?.value.trim() || "";
+        const end_date = document.getElementById("inputCourseEndDate")?.value.trim() || "";
+        const week_parity = parseInt(document.getElementById("inputCourseWeekParity")?.value || "0", 10) || 0;
 
         const slotRows = document.querySelectorAll(".slot-row");
         const slots = [];
@@ -882,7 +948,35 @@ function setupCoursesListeners() {
             }
         });
 
-        const payload = { title, id, instructor, color, slots };
+        const custom_dates = [];
+        document.querySelectorAll(".custom-date-row").forEach(row => {
+            const dVal = row.querySelector(".cd-date")?.value.trim();
+            const st = row.querySelector(".cd-start")?.value || "09:00";
+            const et = row.querySelector(".cd-end")?.value || "10:30";
+            const lbl = row.querySelector(".cd-label")?.value.trim() || "";
+            if (dVal) custom_dates.push({ date: dVal, start_time: st, end_time: et, label: lbl });
+        });
+
+        const payload = {
+            title,
+            id,
+            instructor,
+            color,
+            schedule_mode,
+            start_date,
+            end_date,
+            week_parity,
+            slots,
+            custom_dates,
+            language: document.getElementById("inputCourseLanguage")?.value || "en",
+            description: document.getElementById("inputCourseDescription")?.value.trim() || "",
+            aliases: document.getElementById("inputCourseAliases")?.value.trim() || "",
+            filename_keywords: document.getElementById("inputCourseKeywords")?.value.trim() || "",
+            base_lexicon: document.getElementById("inputCourseBaseLexicon")?.value.trim() || "",
+            glossary: document.getElementById("inputCourseGlossary")?.value.trim() || "",
+            custom_stage1_prompt: document.getElementById("inputCourseStage1Prompt")?.value.trim() || "",
+            custom_stage2_prompt: document.getElementById("inputCourseStage2Prompt")?.value.trim() || ""
+        };
 
         try {
             let res;
@@ -935,40 +1029,57 @@ async function loadCourses() {
 
         grid.innerHTML = currentCoursesData.map((c, idx) => {
             const slotsHtml = (c.slots || []).map(s => {
-                const dayObj = PERSIAN_DAYS.find(d => d.id === s.day) || { name: `روز ${s.day}` };
+                const dayLabel = window.I18n ? window.I18n.getDayName(s.day) : ((PERSIAN_DAYS.find(d => d.id === s.day) || {}).name || `Day ${s.day}`);
                 return `
                     <div class="course-slot-item tabular-nums">
-                        <span>${window.icon("calendar", "ui-icon-sm")} ${dayObj.name}‌ها</span>
+                        <span>${window.icon("calendar", "ui-icon-sm")} ${escapeHtml(dayLabel)}</span>
                         <span class="slot-sep">|</span>
-                        <span>${window.icon("clock", "ui-icon-sm")} ${s.start_time} الی ${s.end_time}</span>
+                        <span>${window.icon("clock", "ui-icon-sm")} ${s.start_time} ${_tr("to_word", "تا")} ${s.end_time}</span>
                     </div>
                 `;
             }).join("");
 
+            const modeKey = `mode_${c.schedule_mode || "weekly"}`;
+            const modeLabel = _tr(modeKey, c.schedule_mode || "weekly");
+            const dateRangePill = (c.start_date || c.end_date)
+                ? `<span class="course-meta-pill ltr-mono">${escapeHtml(c.start_date || "...")} -> ${escapeHtml(c.end_date || "...")}</span>`
+                : "";
+            const modePill = (c.schedule_mode && c.schedule_mode !== "weekly")
+                ? `<span class="course-meta-pill">${escapeHtml(modeLabel)}</span>`
+                : "";
+            const customCountPill = (c.custom_dates && c.custom_dates.length > 0)
+                ? `<span class="course-meta-pill">+${toPersianDigits(c.custom_dates.length)} ${_tr("lbl_custom_dates", "custom")}</span>`
+                : "";
+            const metaPillsRow = (modePill || dateRangePill || customCountPill)
+                ? `<div class="course-meta-pills">${modePill}${dateRangePill}${customCountPill}</div>`
+                : "";
+
             return `
-                <div class="course-card stagger-item" style="--i:${idx}; border-right-color: ${c.color || '#3b82f6'};">
+                <div class="course-card stagger-item" style="--i:${idx}; border-inline-start-color: ${c.color || '#3b82f6'};">
                     <div>
                         <div class="course-header">
                             <div>
                                 <h3 class="course-title-text">${escapeHtml(c.title)}</h3>
-                                <div class="course-instructor-text">استاد: ${escapeHtml(c.instructor || 'تعیین نشده')}</div>
+                                <div class="course-instructor-text">${_tr("instructor_label", "استاد")}: ${escapeHtml(c.instructor || _tr("instructor_unset", "تعیین نشده"))}</div>
                             </div>
                             <span class="course-id-text ltr-mono">${escapeHtml(c.id)}</span>
                         </div>
 
+                        ${metaPillsRow}
+
                         <div class="course-slots-list">
-                            ${slotsHtml || '<span class="text-muted">زمان‌بندی مشخص نشده</span>'}
+                            ${slotsHtml || `<span class="text-muted">${_tr("no_slots_set", "زمان‌بندی مشخص نشده")}</span>`}
                         </div>
                     </div>
 
                     <div class="course-actions">
-                        <button class="btn-secondary btn-sm" onclick="openEditCourseModal('${c.id}')">
+                        <button class="btn-secondary btn-sm" onclick="openEditCourseModal('${escapeHtml(c.id)}')">
                             ${window.icon("edit", "ui-icon-sm")}
-                            <span>ویرایش و زمان‌بندی</span>
+                            <span>${_tr("btn_edit_course", "ویرایش و زمان‌بندی")}</span>
                         </button>
-                        <button class="btn-danger btn-sm" onclick="promptDeleteCourse('${c.id}', '${escapeHtml(c.title)}')">
+                        <button class="btn-danger btn-sm" onclick="promptDeleteCourse('${escapeHtml(c.id)}', '${escapeHtml(c.title)}')">
                             ${window.icon("trash", "ui-icon-sm")}
-                            <span>حذف درس</span>
+                            <span>${_tr("btn_delete_course", "حذف درس")}</span>
                         </button>
                     </div>
                 </div>
@@ -1025,19 +1136,20 @@ function createSlotRowElement(slot = { day: 0, start_time: "08:00", end_time: "0
     const row = document.createElement("div");
     row.className = "slot-row";
 
-    const dayOptions = PERSIAN_DAYS.map(d => `
-        <option value="${d.id}" ${d.id === slot.day ? "selected" : ""}>${d.name}</option>
-    `).join("");
+    const dayOptions = [0, 1, 2, 3, 4, 5, 6].map(dId => {
+        const dName = window.I18n ? window.I18n.getDayName(dId) : ((PERSIAN_DAYS.find(d => d.id === dId) || {}).name || `Day ${dId}`);
+        return `<option value="${dId}" ${dId === slot.day ? "selected" : ""}>${escapeHtml(dName)}</option>`;
+    }).join("");
 
     row.innerHTML = `
         <select class="slot-day form-control select-inline">
             ${dayOptions}
         </select>
-        <span>از:</span>
+        <span>${_tr("from_word", "از")}:</span>
         <input type="time" class="slot-start-time" value="${slot.start_time}" required>
-        <span>تا:</span>
+        <span>${_tr("to_word", "تا")}:</span>
         <input type="time" class="slot-end-time" value="${slot.end_time}" required>
-        <button type="button" class="btn-remove-slot" title="حذف این زنگ" aria-label="حذف این زنگ">${window.icon("x", "ui-icon-sm")}</button>
+        <button type="button" class="btn-remove-slot" title="Remove" aria-label="Remove">${window.icon("x", "ui-icon-sm")}</button>
     `;
 
     row.querySelector(".btn-remove-slot").addEventListener("click", () => {
@@ -1047,15 +1159,40 @@ function createSlotRowElement(slot = { day: 0, start_time: "08:00", end_time: "0
     return row;
 }
 
+function createCustomDateRowElement(cd = { date: "", start_time: "09:00", end_time: "10:30", label: "" }) {
+    const row = document.createElement("div");
+    row.className = "custom-date-row slot-row";
+    row.innerHTML = `
+        <input type="text" class="cd-date form-control form-control-sm ltr-mono" dir="ltr" value="${escapeHtml(cd.date || "")}" placeholder="2026-10-15 / 1405-07-23" style="width:140px;">
+        <input type="time" class="cd-start" value="${escapeHtml(cd.start_time || "09:00")}">
+        <input type="time" class="cd-end" value="${escapeHtml(cd.end_time || "10:30")}">
+        <input type="text" class="cd-label form-control form-control-sm flex-1" value="${escapeHtml(cd.label || "")}" placeholder="Label (optional)">
+        <button type="button" class="btn-remove-slot" title="Remove" aria-label="Remove">${window.icon("x", "ui-icon-sm")}</button>
+    `;
+    row.querySelector(".btn-remove-slot").addEventListener("click", () => row.remove());
+    return row;
+}
+
+function resetCourseModalSubtabs() {
+    document.querySelectorAll("[data-course-tab]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.courseTab === "coursePaneBasic");
+    });
+    document.querySelectorAll("#modalCourse .modal-subpane").forEach((p) => {
+        p.classList.toggle("active", p.id === "coursePaneBasic");
+    });
+}
+
 function openAddCourseModal() {
     const modal = document.getElementById("modalCourse");
     const title = document.getElementById("modalCourseTitle");
     const mode = document.getElementById("inputCourseMode");
     const errorBox = document.getElementById("courseModalError");
     const container = document.getElementById("slotsContainer");
+    const cdContainer = document.getElementById("customDatesContainer");
 
+    resetCourseModalSubtabs();
     errorBox.classList.add("hidden");
-    title.textContent = "افزودن درس جدید";
+    title.textContent = window.I18n ? window.I18n.t("btn_add_course") : "افزودن درس جدید";
     mode.value = "add";
 
     document.getElementById("inputCourseTitle").value = "";
@@ -1064,8 +1201,25 @@ function openAddCourseModal() {
     document.getElementById("inputCourseInstructor").value = "";
     document.getElementById("inputCourseColor").value = "#3b82f6";
 
+    if (document.getElementById("inputCourseScheduleMode")) document.getElementById("inputCourseScheduleMode").value = "weekly";
+    if (document.getElementById("inputCourseStartDate")) document.getElementById("inputCourseStartDate").value = "";
+    if (document.getElementById("inputCourseEndDate")) document.getElementById("inputCourseEndDate").value = "";
+    if (document.getElementById("inputCourseWeekParity")) document.getElementById("inputCourseWeekParity").value = "0";
+    if (document.getElementById("courseParityRow")) document.getElementById("courseParityRow").classList.add("hidden");
+
+    const defaultLang = (window.I18n && window.I18n.getLang()) || "en";
+    if (document.getElementById("inputCourseLanguage")) document.getElementById("inputCourseLanguage").value = defaultLang;
+    if (document.getElementById("inputCourseAliases")) document.getElementById("inputCourseAliases").value = "";
+    if (document.getElementById("inputCourseDescription")) document.getElementById("inputCourseDescription").value = "";
+    if (document.getElementById("inputCourseKeywords")) document.getElementById("inputCourseKeywords").value = "";
+    if (document.getElementById("inputCourseBaseLexicon")) document.getElementById("inputCourseBaseLexicon").value = "";
+    if (document.getElementById("inputCourseGlossary")) document.getElementById("inputCourseGlossary").value = "";
+    if (document.getElementById("inputCourseStage1Prompt")) document.getElementById("inputCourseStage1Prompt").value = "";
+    if (document.getElementById("inputCourseStage2Prompt")) document.getElementById("inputCourseStage2Prompt").value = "";
+
     container.innerHTML = "";
     container.appendChild(createSlotRowElement({ day: 0, start_time: "08:00", end_time: "09:30" }));
+    if (cdContainer) cdContainer.innerHTML = "";
 
     modal.classList.remove("hidden");
     document.getElementById("inputCourseTitle").focus();
@@ -1080,9 +1234,11 @@ window.openEditCourseModal = function(courseId) {
     const mode = document.getElementById("inputCourseMode");
     const errorBox = document.getElementById("courseModalError");
     const container = document.getElementById("slotsContainer");
+    const cdContainer = document.getElementById("customDatesContainer");
 
+    resetCourseModalSubtabs();
     errorBox.classList.add("hidden");
-    title.textContent = `ویرایش درس: ${course.title}`;
+    title.textContent = `${course.title}`;
     mode.value = "edit";
 
     document.getElementById("inputCourseTitle").value = course.title;
@@ -1091,10 +1247,32 @@ window.openEditCourseModal = function(courseId) {
     document.getElementById("inputCourseInstructor").value = course.instructor || "";
     document.getElementById("inputCourseColor").value = course.color || "#3b82f6";
 
+    const sm = course.schedule_mode || "weekly";
+    if (document.getElementById("inputCourseScheduleMode")) document.getElementById("inputCourseScheduleMode").value = sm;
+    if (document.getElementById("inputCourseStartDate")) document.getElementById("inputCourseStartDate").value = course.start_date || "";
+    if (document.getElementById("inputCourseEndDate")) document.getElementById("inputCourseEndDate").value = course.end_date || "";
+    if (document.getElementById("inputCourseWeekParity")) document.getElementById("inputCourseWeekParity").value = String(course.week_parity || 0);
+    if (document.getElementById("courseParityRow")) document.getElementById("courseParityRow").classList.toggle("hidden", sm !== "biweekly");
+
+    if (document.getElementById("inputCourseLanguage")) document.getElementById("inputCourseLanguage").value = course.language || ((window.I18n && window.I18n.getLang()) || "en");
+    if (document.getElementById("inputCourseAliases")) document.getElementById("inputCourseAliases").value = Array.isArray(course.aliases) ? course.aliases.join(", ") : "";
+    if (document.getElementById("inputCourseDescription")) document.getElementById("inputCourseDescription").value = course.description || "";
+    if (document.getElementById("inputCourseKeywords")) document.getElementById("inputCourseKeywords").value = Array.isArray(course.filename_keywords) ? course.filename_keywords.join(", ") : "";
+    if (document.getElementById("inputCourseBaseLexicon")) document.getElementById("inputCourseBaseLexicon").value = Array.isArray(course.base_lexicon) ? course.base_lexicon.join(", ") : "";
+    if (document.getElementById("inputCourseGlossary")) document.getElementById("inputCourseGlossary").value = course.glossary || "";
+    if (document.getElementById("inputCourseStage1Prompt")) document.getElementById("inputCourseStage1Prompt").value = course.custom_stage1_prompt || "";
+    if (document.getElementById("inputCourseStage2Prompt")) document.getElementById("inputCourseStage2Prompt").value = course.custom_stage2_prompt || "";
+
     container.innerHTML = "";
     if (course.slots && course.slots.length > 0) {
         course.slots.forEach(s => {
             container.appendChild(createSlotRowElement(s));
+        });
+    }
+    if (cdContainer) {
+        cdContainer.innerHTML = "";
+        (course.custom_dates || []).forEach(cd => {
+            cdContainer.appendChild(createCustomDateRowElement(cd));
         });
     }
 
@@ -1329,6 +1507,7 @@ function setupAttachSessionListeners() {
     btnSave.addEventListener("click", async () => {
         const courseId = document.getElementById("inputAttachSessionCourseId").value;
         const dateJalali = document.getElementById("inputAttachSessionDate").value;
+        const sessionKey = document.getElementById("inputAttachSessionDate").dataset.sessionKey || "";
 
         const checkboxes = document.querySelectorAll(".checkbox-session-voice:checked");
         const selectedFilenames = Array.from(checkboxes).map(cb => cb.value);
@@ -1340,15 +1519,16 @@ function setupAttachSessionListeners() {
                 body: JSON.stringify({
                     course_id: courseId,
                     date_jalali: dateJalali,
+                    session_key: sessionKey || undefined,
                     audio_files: selectedFilenames,
                     replace: true
                 })
             });
             const data = await res.json();
-            if (!res.ok) throw new Error(data.detail || "خطا در ذخیره فایل‌های جلسه");
+            if (!res.ok) throw new Error(data.detail || "Failed to save session audio links");
 
             modal.classList.add("hidden");
-            showToast("فایل‌های صوتی جلسه با موفقیت ذخیره شدند.", "success");
+            showToast(_tr("saved_ok", "فایل‌های صوتی جلسه با موفقیت ذخیره شدند."), "success");
             await loadSchedule(activeScheduleFilter === "all_semester");
             await loadVoiceFiles();
         } catch (err) {
@@ -1357,7 +1537,7 @@ function setupAttachSessionListeners() {
     });
 }
 
-window.openAttachSessionAudioModal = function(courseId, dateJalali, courseTitle) {
+window.openAttachSessionAudioModal = function(courseId, dateJalali, courseTitle, sessionKey = "") {
     const modal = document.getElementById("modalAttachSessionAudio");
     const titleEl = document.getElementById("displayAttachSessionTitle");
     const datetimeEl = document.getElementById("displayAttachSessionDatetime");
@@ -1367,26 +1547,28 @@ window.openAttachSessionAudioModal = function(courseId, dateJalali, courseTitle)
 
     if (searchInput) searchInput.value = "";
     document.getElementById("inputAttachSessionCourseId").value = courseId;
-    document.getElementById("inputAttachSessionDate").value = dateJalali;
+    const dateInput = document.getElementById("inputAttachSessionDate");
+    dateInput.value = dateJalali;
+    dateInput.dataset.sessionKey = sessionKey || "";
 
     const session = currentScheduleData && currentScheduleData.sessions
-        ? currentScheduleData.sessions.find(s => s.course_id === courseId && s.jalali_date === dateJalali)
+        ? currentScheduleData.sessions.find(s => (sessionKey && s.session_key === sessionKey) || (s.course_id === courseId && s.jalali_date === dateJalali))
         : null;
 
-    titleEl.textContent = `درس: ${courseTitle}`;
+    titleEl.textContent = courseTitle;
     datetimeEl.textContent = session
-        ? `تاریخ: ${session.jalali_formatted} (${session.day_name}) | ساعت ${session.start_time} الی ${session.end_time}`
-        : `تاریخ جلسه: ${dateJalali}`;
+        ? `${session.display_date || session.jalali_formatted} (${session.day_name}) | ${session.start_time} - ${session.end_time}`
+        : `${dateJalali}`;
 
     const linkedFiles = session && session.audio_files ? session.audio_files : [];
 
     if (linkedFiles.length === 0) {
-        attachedListEl.innerHTML = `<span class="text-muted">هنوز هیچ فایل صوتی به این جلسه متصل نشده است.</span>`;
+        attachedListEl.innerHTML = `<span class="text-muted">${_tr("filter_missing", "No audio linked yet.")}</span>`;
     } else {
         attachedListEl.innerHTML = linkedFiles.map(f => `
             <span class="attached-file-chip">
                 <span>${escapeHtml(f)}</span>
-                <button type="button" class="btn-chip-remove" title="لغو اتصال این فایل" onclick="unlinkAudioFromSessionDirect('${courseId}', '${dateJalali}', '${escapeHtml(f)}')">&times;</button>
+                <button type="button" class="btn-chip-remove" title="Unlink" onclick="unlinkAudioFromSessionDirect('${escapeHtml(courseId)}', '${escapeHtml(dateJalali)}', '${escapeHtml(f)}', '${escapeHtml(sessionKey || "")}')">&times;</button>
             </span>
         `).join("");
     }
@@ -1414,7 +1596,7 @@ window.openAttachSessionAudioModal = function(courseId, dateJalali, courseTitle)
     modal.classList.remove("hidden");
 };
 
-window.unlinkAudioFromSessionDirect = async function(courseId, dateJalali, audioFile) {
+window.unlinkAudioFromSessionDirect = async function(courseId, dateJalali, audioFile, sessionKey = "") {
     try {
         const res = await apiFetch("/api/sessions/unlink", {
             method: "POST",
@@ -1422,20 +1604,21 @@ window.unlinkAudioFromSessionDirect = async function(courseId, dateJalali, audio
             body: JSON.stringify({
                 course_id: courseId,
                 date_jalali: dateJalali,
+                session_key: sessionKey || undefined,
                 audio_file: audioFile
             })
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "خطا در لغو اتصال");
+        if (!res.ok) throw new Error(data.detail || "Failed to unlink audio");
 
-        showToast(`اتصال فایل «${audioFile}» لغو شد.`, "info");
+        showToast(`Unlinked "${audioFile}".`, "info");
         await loadSchedule(activeScheduleFilter === "all_semester");
         await loadVoiceFiles();
 
         const modal = document.getElementById("modalAttachSessionAudio");
         if (!modal.classList.contains("hidden")) {
-            const courseTitle = document.getElementById("displayAttachSessionTitle").textContent.replace("درس: ", "");
-            openAttachSessionAudioModal(courseId, dateJalali, courseTitle);
+            const courseTitle = document.getElementById("displayAttachSessionTitle").textContent;
+            openAttachSessionAudioModal(courseId, dateJalali, courseTitle, sessionKey);
         }
     } catch (err) {
         showToast(err.message, "danger");
@@ -2254,7 +2437,7 @@ function renderTranscriptsList() {
             `<span class="transcript-card-chip chip-audio-archived" title="فایل صوتی به سطل بازیافت منتقل شده است">${window.icon("trash", "ui-icon-sm")} صوت بایگانی</span>`;
 
         return `
-            <button class="transcript-card-btn ${isActive ? 'active' : ''}" style="border-right-color: ${color};" onclick="openTranscriptView('${escapeHtml(t.stem)}')">
+            <button class="transcript-card-btn ${isActive ? 'active' : ''}" style="border-inline-start-color: ${color};" onclick="openTranscriptView('${escapeHtml(t.stem)}')">
                 <div class="transcript-card-top">
                     <span class="transcript-card-title" title="${escapeHtml(t.title || t.stem)}">${escapeHtml(t.title || t.stem)}</span>
                     <span class="transcript-card-course">${escapeHtml(t.course_name || '')}</span>
@@ -2387,11 +2570,56 @@ window.openTranscriptView = async function(stem) {
             audioElement.src = `/api/audio/${encodeURIComponent(data.audio_filename)}`;
         }
 
-        const rawLines = data.raw_text.split("\n");
-        const formattedLines = rawLines.map(line => {
-            return line.replace(/\[(\d{1,2}:\d{2}:\d{2})\]/g, '<span class="timestamp-time">[$1]</span>');
-        });
-        contentDiv.innerHTML = formattedLines.map(l => `<div class="transcript-line">${l}</div>`).join("");
+        const renderTranscriptBody = (textStr) => {
+            const lines = String(textStr || "").split("\n");
+            const formatted = lines.map(line =>
+                escapeHtml(line).replace(/\[(\d{1,2}:\d{2}:\d{2})\]/g, '<span class="timestamp-time">[$1]</span>')
+            );
+            contentDiv.innerHTML = formatted.map(l => `<div class="transcript-line">${l}</div>`).join("");
+        };
+
+        renderTranscriptBody(data.raw_text);
+
+        const switcher = document.getElementById("transcriptViewSwitcher");
+        const btnRawMode = document.getElementById("btnTranscriptModeRaw");
+        const btnPolishedMode = document.getElementById("btnTranscriptModePolished");
+        const btnDlNotes = document.getElementById("btnDownloadNotes");
+
+        if (switcher && btnRawMode && btnPolishedMode) {
+            if (data.has_polished_notes && data.polished_notes) {
+                switcher.classList.remove("hidden");
+                btnRawMode.classList.add("active");
+                btnPolishedMode.classList.remove("active");
+                btnRawMode.onclick = () => {
+                    btnRawMode.classList.add("active");
+                    btnPolishedMode.classList.remove("active");
+                    renderTranscriptBody(data.raw_text);
+                };
+                btnPolishedMode.onclick = () => {
+                    btnPolishedMode.classList.add("active");
+                    btnRawMode.classList.remove("active");
+                    renderTranscriptBody(data.polished_notes);
+                };
+            } else {
+                switcher.classList.add("hidden");
+            }
+        }
+
+        if (btnDlNotes) {
+            if (data.has_polished_notes && data.polished_notes) {
+                btnDlNotes.classList.remove("hidden");
+                btnDlNotes.onclick = () => {
+                    const blob = new Blob([data.polished_notes], { type: "text/markdown;charset=utf-8" });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `${cleanStem}_notes.md`;
+                    a.click();
+                };
+            } else {
+                btnDlNotes.classList.add("hidden");
+            }
+        }
 
         const btnTxt = document.getElementById("btnDownloadTxt");
         if (btnTxt) {
@@ -2989,6 +3217,13 @@ async function loadBatchModels() {
         const data = await res.json();
         batchModelsCatalog = data.models || [];
 
+        const engSel = document.getElementById("selectBatchEngine");
+        if (engSel && data.default_engine) engSel.value = data.default_engine;
+        const polChk = document.getElementById("checkBatchPolish");
+        if (polChk && typeof data.default_polish === "boolean") polChk.checked = data.default_polish;
+        const chunkInp = document.getElementById("inputBatchChunkMin");
+        if (chunkInp && data.chunk_minutes) chunkInp.value = data.chunk_minutes;
+
         // Check user custom order from localStorage
         const savedOrder = JSON.parse(localStorage.getItem("uni_models_order") || "null");
         if (Array.isArray(savedOrder) && savedOrder.length > 0) {
@@ -3158,6 +3393,9 @@ async function launchBatchProcessing() {
 
     try {
         const autoFallbackChecked = document.getElementById("checkBatchAutoFallback") ? document.getElementById("checkBatchAutoFallback").checked : true;
+        const batchEngine = document.getElementById("selectBatchEngine")?.value || "gemini";
+        const batchPolish = !!document.getElementById("checkBatchPolish")?.checked;
+        const batchChunkMin = Number(document.getElementById("inputBatchChunkMin")?.value || 15);
         const modelsOrder = (batchModelsCatalog && batchModelsCatalog.length > 0)
             ? batchModelsCatalog.map(m => m.id)
             : [];
@@ -3167,10 +3405,13 @@ async function launchBatchProcessing() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 audio_files: batchQueue,
+                engine: batchEngine,
                 model: selectedPrimaryModel,
                 course: "auto",
                 auto_fallback: autoFallbackChecked,
-                models_order: modelsOrder
+                models_order: modelsOrder,
+                polish: batchPolish,
+                chunk_minutes: batchChunkMin
             })
         });
 

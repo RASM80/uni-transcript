@@ -1,18 +1,29 @@
 /Voice
 /whisper_models
+/data
+data/
+/courses_config.json
+/course_schedule.json
+/lexicon_memory.json
+/prompts_config.json
 __pycache__/
 *.pyc
 .batch_registry.json
 .batch_manifest.json
 .web_auth.json
+.web_sessions.json
+.user_settings.json
 output/
 .env
+recent.log
+.pytest_cache/
+env/
 
-# Exclude markdown plans, briefs, and reports
+# Exclude local planning drafts and design reports
 api_system_plan.md
 concepts_brief.md
 design_draft.md
 consolidated_review_report.md
 2026-11-05_DRIFT_REPORT.md
+ui_upgrade.md
 docs/
-

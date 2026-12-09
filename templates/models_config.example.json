@@ -1,0 +1,63 @@
+{
+  "version": "1.0",
+  "default_model": "gemini-2.5-flash",
+  "models": [
+    {
+      "id": "gemini-2.5-flash",
+      "name": "Gemini 2.5 Flash",
+      "provider": "gemini",
+      "tier": "flagship",
+      "badge": "Recommended (250K TPM)",
+      "desc": "Fast, accurate multimodal audio transcription and technical reasoning",
+      "rank": 1,
+      "rpm": 10,
+      "tpm": 250000,
+      "rpd": 500,
+      "enabled": true
+    },
+    {
+      "id": "gemini-2.5-pro",
+      "name": "Gemini 2.5 Pro",
+      "provider": "gemini",
+      "tier": "high",
+      "badge": "High Precision",
+      "desc": "Deep technical comprehension for dense derivations and difficult accents",
+      "rank": 2,
+      "rpm": 5,
+      "tpm": 250000,
+      "rpd": 100,
+      "enabled": true
+    },
+    {
+      "id": "gemini-2.5-flash-lite",
+      "name": "Gemini 2.5 Flash Lite",
+      "provider": "gemini",
+      "tier": "high-capacity",
+      "badge": "High Capacity Fallback",
+      "desc": "Lightweight, high-throughput fallback model for large lecture queues",
+      "rank": 3,
+      "rpm": 15,
+      "tpm": 250000,
+      "rpd": 1000,
+      "enabled": true
+    }
+  ],
+  "whisper_models": [
+    {
+      "id": "large-v3-turbo",
+      "name": "Whisper Large v3 Turbo (Local)",
+      "provider": "whisper_local",
+      "filename": "large-v3-turbo.pt",
+      "desc": "Fast offline local transcription (~1.6 GB checkpoint)",
+      "enabled": true
+    },
+    {
+      "id": "large-v3",
+      "name": "Whisper Large v3 (Local)",
+      "provider": "whisper_local",
+      "filename": "large-v3.pt",
+      "desc": "Highest-accuracy offline local Whisper checkpoint (~3.1 GB)",
+      "enabled": true
+    }
+  ]
+}

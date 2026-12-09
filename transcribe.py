@@ -19,19 +19,45 @@ import torch
 import whisper
 import whisper.transcribe
 
-from config_loader import build_whisper_prompts, get_course_ids, load_prompts_config
+from config_loader import BASE_DIR, OUTPUT_DIR, build_whisper_prompts, get_course_ids, load_courses_config, load_prompts_config
 
 # ==============================================================================
 # 1. CONFIGURATION: MODEL DIRECTORY & COURSE VOCABULARIES
 # ==============================================================================
-MODELS_DIR = Path(r".\whisper_models")  # Update if .pt files are in another folder
+MODELS_DIR = Path(os.environ.get("WHISPER_MODELS_DIR", str(BASE_DIR / "whisper_models")))
 
 MODEL_FILES = {
     "v3": MODELS_DIR / "large-v3.pt",
     "turbo": MODELS_DIR / "large-v3-turbo.pt",
 }
+WHISPER_HUB_NAMES = {
+    "v3": "large-v3",
+    "turbo": "turbo",
+}
 
-SUPPORTED_EXTENSIONS = {".m4a", ".mp3", ".wav", ".ogg", ".flac", ".aac", ".mp4", ".mkv"}
+SUPPORTED_EXTENSIONS = {".m4a", ".mp3", ".wav", ".ogg", ".flac", ".aac", ".mp4", ".mkv", ".webm", ".opus"}
+
+
+def _course_uses_persian_rules(course_key: str, explicit_lang: str | None = None) -> bool:
+    if explicit_lang:
+        return explicit_lang.strip().lower() in ("fa", "persian", "farsi")
+    courses = load_courses_config().get("courses", {})
+    meta = courses.get(str(course_key or "").strip().lower(), {})
+    lang = str(meta.get("language", "") or "").strip().lower()
+    if not lang:
+        return False
+    return lang in ("fa", "persian", "farsi", "bilingual")
+
+
+def resolve_whisper_device(requested: str = "auto") -> str:
+    req = str(requested or "auto").strip().lower()
+    if req in ("cpu", "cuda", "mps"):
+        return req
+    if torch.cuda.is_available():
+        return "cuda"
+    if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
 
 _PROMPTS_CFG = load_prompts_config()
 COURSE_PROMPTS = build_whisper_prompts()
@@ -239,22 +265,33 @@ def save_outputs(
     model_key: str,
     course_key: str,
     elapsed_sec: float,
-    paragraph_window_sec: int = 180
+    paragraph_window_sec: int = 180,
+    out_dir: Path | None = None,
+    apply_persian_cleanup: bool = False,
 ):
-    base_dir = audio_path.parent
     stem = audio_path.stem
+    if out_dir is not None:
+        lecture_dir = Path(out_dir) / stem
+        lecture_dir.mkdir(parents=True, exist_ok=True)
+        raw_path = lecture_dir / f"{stem}_raw.txt"
+        srt_path = lecture_dir / f"{stem}.srt"
+        log_path = lecture_dir / f"{stem}_transcription.log"
+    else:
+        base_dir = audio_path.parent
+        raw_path = None
+        md_path = base_dir / f"{stem}_study.md"
+        txt_path = base_dir / f"{stem}_lines.txt"
+        srt_path = base_dir / f"{stem}.srt"
+        log_path = None
 
-    md_path = base_dir / f"{stem}_study.md"
-    txt_path = base_dir / f"{stem}_lines.txt"
-    srt_path = base_dir / f"{stem}.srt"
-
-    # Filter hallucinated loops and clean stutters/phonetic artifacts
+    # Filter hallucinated loops and apply language-conditional phonetic cleanup
     cleaned_segments = []
     for seg in segments:
         if is_hallucinated_loop(seg):
             continue
         clean_seg = dict(seg)
-        clean_seg["text"] = clean_transcript_text(seg["text"])
+        raw_t = str(seg.get("text", "")).strip()
+        clean_seg["text"] = clean_transcript_text(raw_t) if apply_persian_cleanup else re.sub(r"\s+", " ", raw_t).strip()
         if clean_seg["text"].strip():
             cleaned_segments.append(clean_seg)
 
@@ -266,21 +303,59 @@ def save_outputs(
     total_audio_sec = valid_segments[-1]["end"] if valid_segments else 0.0
     date_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
 
-    # 1. Save Granular Line-by-Line TXT
-    with open(txt_path, "w", encoding="utf-8") as f_txt:
-        for seg in valid_segments:
-            text = seg["text"].strip()
-            start_str = format_timestamp_hms(seg["start"])
-            end_str = format_timestamp_hms(seg["end"])
-            f_txt.write(f"[{start_str} -> {end_str}] {text}\n")
-
-    # 2. Save Synchronized SRT Subtitles
+    # Save Synchronized SRT Subtitles
     with open(srt_path, "w", encoding="utf-8") as f_srt:
         for idx, seg in enumerate(valid_segments, start=1):
             text = seg["text"].strip()
             start_srt = format_timestamp_srt(seg["start"])
             end_srt = format_timestamp_srt(seg["end"])
             f_srt.write(f"{idx}\n{start_srt} --> {end_srt}\n{text}\n\n")
+
+    # Web/Unified Output Layout (output/<stem>/<stem>_raw.txt + .srt + _transcription.log)
+    if raw_path is not None:
+        lines_out = []
+        if valid_segments:
+            block_start = valid_segments[0]["start"]
+            cur_para = []
+            for seg in valid_segments:
+                cur_para.append(seg["text"].strip())
+                if (seg["end"] - block_start) >= paragraph_window_sec:
+                    lines_out.append(f"[{format_timestamp_hms(block_start)}] " + " ".join(cur_para))
+                    cur_para = []
+                    block_start = seg["end"]
+            if cur_para:
+                lines_out.append(f"[{format_timestamp_hms(block_start)}] " + " ".join(cur_para))
+        body_text = "\n\n".join(lines_out)
+        frontmatter = (
+            "---\n"
+            f"title: \"{stem}\"\n"
+            f"course: \"{course_key}\"\n"
+            f"date: \"{datetime.date.today().isoformat()}\"\n"
+            f"duration: \"{format_timestamp_hms(total_audio_sec)}\"\n"
+            f"model: \"whisper-large-{model_key}\"\n"
+            "pipeline: \"local_whisper\"\n"
+            "---\n\n"
+        )
+        raw_path.write_text(f"{frontmatter}{body_text}\n", encoding="utf-8")
+        if log_path is not None:
+            log_path.write_text(
+                f"Transcription completed on {datetime.datetime.now().isoformat()}\n"
+                f"Model: whisper-large-{model_key}\n"
+                f"Total Chunks: 1\n"
+                f"Total Words: {len(body_text.split())}\n",
+                encoding="utf-8",
+            )
+        print(f"  [+] Saved Web Raw Transcript : {raw_path}")
+        print(f"  [+] Saved Player SRT         : {srt_path}")
+        return
+
+    # Legacy CLI Side-by-Side Layout
+    with open(txt_path, "w", encoding="utf-8") as f_txt:
+        for seg in valid_segments:
+            text = seg["text"].strip()
+            start_str = format_timestamp_hms(seg["start"])
+            end_str = format_timestamp_hms(seg["end"])
+            f_txt.write(f"[{start_str} -> {end_str}] {text}\n")
 
     # 3. Save Grouped Study Markdown
     with open(md_path, "w", encoding="utf-8") as f_md:
@@ -336,31 +411,58 @@ def process_files(
     threads: int,
     beam_size: int,
     enhance: bool,
-    force: bool
+    force: bool,
+    out_dir: Path | None = None,
+    device_choice: str = "auto",
+    language: str | None = None,
 ):
-    model_path = MODEL_FILES[model_key]
-    if not model_path.is_file():
-        print(f"\n[ERROR] Model file not found at: {model_path}")
-        sys.exit(1)
+    device = resolve_whisper_device(device_choice)
+    local_pt = MODEL_FILES.get(model_key)
+    if local_pt and local_pt.is_file():
+        model_spec = str(local_pt)
+        model_label = local_pt.name
+    else:
+        MODELS_DIR.mkdir(parents=True, exist_ok=True)
+        model_spec = WHISPER_HUB_NAMES.get(model_key, model_key)
+        model_label = f"{model_spec} (auto-download to {MODELS_DIR})"
 
-    torch.set_num_threads(threads)
+    if device == "cpu":
+        torch.set_num_threads(threads)
     print("\n" + "=" * 70)
-    print(f"Loading checkpoint : {model_path.name}")
-    print(f"CPU Threads        : {threads} | Beam Size: {beam_size} | Bandpass Filter: {enhance}")
+    print(f"Loading Whisper    : {model_label}")
+    print(f"Device             : {device} | Threads: {threads} | Beam: {beam_size} | Bandpass: {enhance}")
     print("=" * 70)
 
     t0_load = time.time()
-    model = whisper.load_model(str(model_path), device="cpu")
-    print(f"Model loaded into RAM in {time.time() - t0_load:.1f}s.\n")
+    if local_pt and local_pt.is_file():
+        model = whisper.load_model(model_spec, device=device)
+    else:
+        model = whisper.load_model(model_spec, device=device, download_root=str(MODELS_DIR))
+    print(f"Model loaded in {time.time() - t0_load:.1f}s.\n")
 
-    prompt_text = custom_prompt if custom_prompt else COURSE_PROMPTS[course_key]
+    dynamic_prompts = build_whisper_prompts()
+    prompt_text = custom_prompt if custom_prompt else dynamic_prompts.get(course_key, "")
+    use_persian = _course_uses_persian_rules(course_key, language)
+    whisper_lang = None
+    if language and language.strip().lower() not in ("auto", "bilingual", "other"):
+        whisper_lang = language.strip().lower()
+    elif use_persian:
+        whisper_lang = "fa"
+    else:
+        courses = load_courses_config().get("courses", {})
+        c_lang = str(courses.get(course_key, {}).get("language", "") or "").strip().lower()
+        if c_lang in ("en", "fa", "de", "fr", "es", "ar"):
+            whisper_lang = c_lang
 
-    # Install the live segment display hook to clean console output in real time
-    setup_live_display_hook()
+    if use_persian:
+        setup_live_display_hook()
 
     for idx, audio_file in enumerate(audio_files, start=1):
-        expected_md = audio_file.parent / f"{audio_file.stem}_study.md"
-        if expected_md.exists() and not force:
+        if out_dir is not None:
+            expected_out = Path(out_dir) / audio_file.stem / f"{audio_file.stem}_raw.txt"
+        else:
+            expected_out = audio_file.parent / f"{audio_file.stem}_study.md"
+        if expected_out.exists() and not force:
             print(f"[{idx}/{len(audio_files)}] Skipping '{audio_file.name}' (already exists; use --force to overwrite).")
             continue
 
@@ -376,33 +478,44 @@ def process_files(
 
             print("  [*] Running Whisper decoding...\n")
 
-            result = model.transcribe(
-                str(target_audio),
-                language="fa",
-                initial_prompt=prompt_text,
-                carry_initial_prompt=True,        # Retains vocabulary prompt across all 30s windows
+            transcribe_kwargs = dict(
+                initial_prompt=prompt_text or None,
+                carry_initial_prompt=bool(prompt_text),
                 beam_size=beam_size,
                 best_of=1,
                 patience=1.0,
-                temperature=0.0,                  # Single pass: prevents CPU retry stalls
+                temperature=0.0,
                 compression_ratio_threshold=2.2,
-                logprob_threshold=-0.8,           # Drops low-confidence noise guesses
-                no_speech_threshold=0.4,          # Aggressively skips silent windows
-                condition_on_previous_text=False, # Prevents hallucination propagation across windows
-                fp16=False,
-                verbose=True                      # Uses hooked print to display cleaned segments live
+                logprob_threshold=-0.8,
+                no_speech_threshold=0.4,
+                condition_on_previous_text=False,
+                fp16=(device == "cuda"),
+                verbose=True,
             )
+            if whisper_lang:
+                transcribe_kwargs["language"] = whisper_lang
+
+            result = model.transcribe(str(target_audio), **transcribe_kwargs)
 
             elapsed = time.time() - start_time
             segments = result.get("segments", [])
             print(f"\n  [*] Transcription finished in {format_timestamp_hms(elapsed)}.")
-            save_outputs(audio_file, segments, model_key, course_key, elapsed)
+            save_outputs(
+                audio_file,
+                segments,
+                model_key,
+                course_key,
+                elapsed,
+                out_dir=out_dir,
+                apply_persian_cleanup=use_persian,
+            )
 
         except KeyboardInterrupt:
             print("\n[!] Interrupted by user. Exiting...")
             sys.exit(1)
         except Exception as e:
             print(f"\n[ERROR] Failed on '{audio_file.name}': {e}")
+            raise
         finally:
             if temp_wav and temp_wav.exists():
                 temp_wav.unlink()
@@ -423,11 +536,14 @@ def collect_audio_files(input_path: Path) -> list[Path]:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Offline Farsi Lecture Transcriber")
+    parser = argparse.ArgumentParser(description="Offline Local Whisper Lecture Transcriber")
     parser.add_argument("input", type=str, help="Path to an audio file or directory")
     parser.add_argument("--model", choices=["v3", "turbo"], default="turbo", help="Model checkpoint (default: turbo)")
-    parser.add_argument("--course", choices=get_course_ids(), default="power", help="Course vocabulary preset")
+    parser.add_argument("--course", default="general", help="Course vocabulary preset")
     parser.add_argument("--prompt", type=str, default=None, help="Custom initial prompt override")
+    parser.add_argument("--language", type=str, default=None, help="Explicit Whisper language code (e.g. en, fa, auto)")
+    parser.add_argument("--device", choices=["auto", "cpu", "cuda", "mps"], default="auto", help="Compute device (default: auto)")
+    parser.add_argument("--out-dir", type=str, default=None, help="Output root directory for unified web layout (output/<stem>/)")
     parser.add_argument("--threads", type=int, default=6, help="CPU threads (default: 6)")
     parser.add_argument("--beam", type=int, default=1, help="Beam size (default: 1 for fast greedy search)")
     parser.add_argument("--enhance", action="store_true", help="Apply static 100Hz-8kHz bandpass filter")
@@ -449,7 +565,10 @@ def main():
         threads=args.threads,
         beam_size=args.beam,
         enhance=args.enhance,
-        force=args.force
+        force=args.force,
+        out_dir=Path(args.out_dir) if args.out_dir else None,
+        device_choice=args.device,
+        language=args.language,
     )
 
 

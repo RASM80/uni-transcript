@@ -47,11 +47,24 @@ def build_ai_prompt(course_key: str, transcript_chunk: str, part_info: str = "")
 # ==============================================================================
 def copy_to_clipboard(text: str) -> bool:
     """
-    Copies Unicode text directly to the Windows clipboard via clip.exe.
+    Copies Unicode text to the system clipboard cross-platform
+    (Windows: clip, macOS: pbcopy, Linux: xclip or xsel).
     """
     try:
-        subprocess.run(["clip"], input=text.encode("utf-16"), check=True)
-        return True
+        if sys.platform == "win32":
+            subprocess.run(["clip"], input=text.encode("utf-16"), check=True)
+            return True
+        if sys.platform == "darwin":
+            subprocess.run(["pbcopy"], input=text.encode("utf-8"), check=True)
+            return True
+        for cmd in (["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"]):
+            try:
+                subprocess.run(cmd, input=text.encode("utf-8"), check=True)
+                return True
+            except FileNotFoundError:
+                continue
+        print("  [!] No supported clipboard tool found (install xclip or xsel on Linux).")
+        return False
     except Exception as e:
         print(f"  [!] Failed to copy to clipboard: {e}")
         return False
@@ -62,7 +75,7 @@ def extract_text_and_meta(file_path: Path) -> tuple[str, str]:
     Reads study markdown or lines text, extracts course key from frontmatter if present.
     """
     content = file_path.read_text(encoding="utf-8")
-    course_key = "power"  # default
+    course_key = "general"  # neutral default
 
     # Check for YAML frontmatter
     m_course = re.search(r'course_preset:\s*["\']?(\w+)["\']?', content)
@@ -207,7 +220,8 @@ def main():
 
     # Optional direct API execution
     if args.api == "gemini":
-        gemini_key = args.api_key or os.environ.get("GEMINI_API_KEY")
+        import config_loader
+        gemini_key = config_loader.get_gemini_api_key(args.api_key)
         if not gemini_key:
             print("\n[!] No GEMINI_API_KEY found in environment or --api-key argument.")
             print("    Prompt files are ready for copy-pasting into chat!")

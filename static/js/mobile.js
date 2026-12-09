@@ -26,6 +26,9 @@
 
     function toPersianDigits(num) {
         if (num === null || num === undefined) return "";
+        if (window.I18n && typeof window.I18n.formatDigits === "function") {
+            return window.I18n.formatDigits(num);
+        }
         const farsi = ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"];
         return String(num).replace(/[0-9]/g, w => farsi[+w]);
     }
@@ -85,7 +88,8 @@
 
     async function apiFetch(url, options = {}) {
         options.headers = options.headers || {};
-        const res = await fetch(url, options);
+        const resolvedUrl = (window.apiUrl && typeof window.apiUrl === "function") ? window.apiUrl(url) : url;
+        const res = await fetch(resolvedUrl, options);
         if (res.status === 401) {
             showLoginScreen();
             throw new Error("Authentication required");
@@ -255,19 +259,29 @@
         try {
             const res = await apiFetch("/api/status");
             const payload = await res.json();
+            if (payload.root_path && window.I18n && typeof window.I18n.setBasePath === "function") {
+                window.I18n.setBasePath(payload.root_path);
+            }
+            if (window.I18n && payload.ui_language && window.I18n.getLang() !== payload.ui_language) {
+                window.I18n.setLang(payload.ui_language);
+            }
             const data = payload.geo || {};
             if (data.is_iran) {
                 pill.className = "mobile-status-pill iran";
-                text.textContent = "تحریم (IR)";
+                text.textContent = "IR";
                 alertBanner.classList.remove("hidden");
+            } else if (data.status === "disabled") {
+                pill.className = "mobile-status-pill online";
+                text.textContent = window.I18n ? window.I18n.t("geo_disabled", "Direct") : "Direct";
+                alertBanner.classList.add("hidden");
             } else if (data.status === "ok") {
                 pill.className = "mobile-status-pill online";
-                text.textContent = data.country || "متصل";
+                text.textContent = data.country || "OK";
                 alertBanner.classList.add("hidden");
             } else {
                 pill.className = "mobile-status-pill checking";
-                text.textContent = "خطا";
-                alertBanner.classList.remove("hidden");
+                text.textContent = "...";
+                alertBanner.classList.add("hidden");
             }
         } catch {
             pill.className = "mobile-status-pill checking";
@@ -383,7 +397,7 @@
                 `<div class="session-card-audio">${window.icon("file-audio", "ui-icon-sm")}<span>${toPersianDigits(s.audio_files.length)} فایل صوتی</span></div>` : "";
 
             return `
-                <div class="m-session-card stagger-item ${todayClass}" style="--i:${idx}; border-right-color: ${s.course_color || 'var(--accent-indigo)'};" data-session-key="${escapeHtml(s.course_id)}:${escapeHtml(s.jalali_date)}">
+                <div class="m-session-card stagger-item ${todayClass}" style="--i:${idx}; border-inline-start-color: ${s.course_color || 'var(--accent-indigo)'};" data-session-key="${escapeHtml(s.course_id)}:${escapeHtml(s.jalali_date)}">
                     <div class="session-card-header">
                         <span class="session-card-course">${todayBadge}${escapeHtml(s.course_title)}</span>
                         <span class="session-status-badge ${badgeClass}">${stateLabel}</span>
@@ -482,8 +496,9 @@
                         body: JSON.stringify({
                             course_id: s.course_id,
                             date_jalali: s.jalali_date,
+                            session_key: s.session_key || undefined,
                             is_cancelled: isCancelled,
-                            reason: "لغو شده از نسخه موبایل"
+                            reason: "Updated from mobile"
                         })
                     });
                     if (!res.ok) {
@@ -1063,11 +1078,38 @@
             const cleanStem = stem.replace(/\.[^/.]+$/, "");
             const res = await apiFetch(`/api/transcripts/${encodeURIComponent(cleanStem)}`);
             const data = await res.json();
-            const rawText = data.polished_text || data.raw_text || "";
+            const rawText = data.raw_text || "";
+            const polishedText = data.polished_notes || "";
+            const modeBar = document.getElementById("mobileTranscriptModeBar");
+            const btnMobRaw = document.getElementById("btnMobTransRaw");
+            const btnMobPol = document.getElementById("btnMobTransPolished");
 
-            if (!rawText) {
-                body.innerHTML = `<div class="transcript-placeholder">متنی برای این جلسه ثبت نشده است.</div>`;
+            if (!rawText && !polishedText) {
+                body.innerHTML = `<div class="transcript-placeholder">No transcript available for this lecture yet.</div>`;
+                if (modeBar) modeBar.classList.add("hidden");
                 return;
+            }
+
+            if (modeBar && btnMobRaw && btnMobPol) {
+                if (data.has_polished_notes && polishedText) {
+                    modeBar.classList.remove("hidden");
+                    btnMobRaw.classList.add("active");
+                    btnMobPol.classList.remove("active");
+                    btnMobRaw.onclick = () => {
+                        btnMobRaw.classList.add("active");
+                        btnMobPol.classList.remove("active");
+                        currentTranscriptRawText = rawText;
+                        renderTranscriptLines(rawText);
+                    };
+                    btnMobPol.onclick = () => {
+                        btnMobPol.classList.add("active");
+                        btnMobRaw.classList.remove("active");
+                        currentTranscriptRawText = polishedText;
+                        renderTranscriptLines(polishedText);
+                    };
+                } else {
+                    modeBar.classList.add("hidden");
+                }
             }
 
             // Populate metadata chips
@@ -1309,6 +1351,94 @@
     // MORE MENU & UTILITIES
     // ==============================================================================
     function setupMoreMenu() {
+        const btnSettings = document.getElementById("btnOpenSettingsSheet");
+        if (btnSettings) {
+            btnSettings.addEventListener("click", async () => {
+                try {
+                    const res = await apiFetch("/api/config/app");
+                    const d = await res.json();
+                    const cfg = d.config || {};
+                    const sem = d.semester || {};
+                    const html = `
+                        <div style="display:flex;flex-direction:column;gap:12px;">
+                            <div>
+                                <label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:4px;">Language / زبان</label>
+                                <select id="mobSetLang" class="mobile-select">
+                                    <option value="en" ${cfg.ui_language === "en" ? "selected" : ""}>English (LTR)</option>
+                                    <option value="fa" ${cfg.ui_language === "fa" ? "selected" : ""}>فارسی (RTL)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:4px;">Calendar / تقویم</label>
+                                <select id="mobSetCal" class="mobile-select">
+                                    <option value="gregorian" ${(sem.calendar_system || cfg.calendar_system) === "gregorian" ? "selected" : ""}>Gregorian (ISO)</option>
+                                    <option value="jalali" ${(sem.calendar_system || cfg.calendar_system) === "jalali" ? "selected" : ""}>Jalali (شمسی)</option>
+                                </select>
+                            </div>
+                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                                <div>
+                                    <label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:4px;">Start Date</label>
+                                    <input id="mobSetStart" type="text" class="mobile-input ltr-mono" dir="ltr" value="${escapeHtml(sem.start_date || "")}">
+                                </div>
+                                <div>
+                                    <label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:4px;">End Date</label>
+                                    <input id="mobSetEnd" type="text" class="mobile-input ltr-mono" dir="ltr" value="${escapeHtml(sem.end_date || "")}">
+                                </div>
+                            </div>
+                            <div>
+                                <label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:4px;">Gemini API Key (${cfg.has_gemini_api_key ? escapeHtml(cfg.gemini_api_key_masked) : "Not Set"})</label>
+                                <input id="mobSetApiKey" type="password" class="mobile-input ltr-mono" dir="ltr" placeholder="AIza... (leave blank to keep)">
+                            </div>
+                            <label style="display:flex;align-items:center;gap:8px;font-size:13px;">
+                                <input id="mobSetGeo" type="checkbox" ${cfg.geo_guard_enabled ? "checked" : ""}>
+                                <span>Enable Geo-Guard</span>
+                            </label>
+                            <label style="display:flex;align-items:center;gap:8px;font-size:13px;">
+                                <input id="mobSetPolish" type="checkbox" ${cfg.default_polish ? "checked" : ""}>
+                                <span>Enable Stage 2 Academic Polish</span>
+                            </label>
+                            <button type="button" id="btnMobSaveSettings" class="btn-mobile-primary btn-block">Save Settings</button>
+                        </div>
+                    `;
+                    openBottomSheet(window.I18n ? window.I18n.t("settings_title", "Settings") : "Settings", html);
+                    document.getElementById("btnMobSaveSettings")?.addEventListener("click", async () => {
+                        const lang = document.getElementById("mobSetLang").value;
+                        const cal = document.getElementById("mobSetCal").value;
+                        const apiKey = document.getElementById("mobSetApiKey").value.trim();
+                        const appUpd = {
+                            ui_language: lang,
+                            calendar_system: cal,
+                            week_start_day: cal === "jalali" ? "sat" : "mon",
+                            geo_guard_enabled: document.getElementById("mobSetGeo").checked,
+                            default_polish: document.getElementById("mobSetPolish").checked
+                        };
+                        if (apiKey) appUpd.gemini_api_key = apiKey;
+                        await apiFetch("/api/config/app", {
+                            method: "PUT",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify(appUpd)
+                        });
+                        const sStart = document.getElementById("mobSetStart").value.trim();
+                        const sEnd = document.getElementById("mobSetEnd").value.trim();
+                        if (sStart || sEnd) {
+                            await apiFetch("/api/schedule/semester", {
+                                method: "PUT",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ calendar_system: cal, start_date: sStart, end_date: sEnd })
+                            });
+                        }
+                        if (window.I18n) window.I18n.setLang(lang);
+                        closeBottomSheet();
+                        fetchSchedule();
+                        checkGeoGuard();
+                        showToast(window.I18n ? window.I18n.t("saved_ok", "Saved!") : "Saved!", "success");
+                    });
+                } catch (_err) {
+                    showToast("Failed to load settings.", "danger");
+                }
+            });
+        }
+
         const btnLexicon = document.getElementById("btnOpenLexiconSheet");
         if (btnLexicon) {
             btnLexicon.addEventListener("click", async () => {

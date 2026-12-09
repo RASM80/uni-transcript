@@ -7,13 +7,19 @@ management, disconnected batch control, and static web dashboard files.
 """
 
 import asyncio
+from collections import deque
 import datetime
 import hashlib
+import hmac
+import importlib.util
 import json
+import logging
+from logging.handlers import RotatingFileHandler
 import os
 import re
 import secrets
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -33,6 +39,7 @@ from bootstrap_lexicon import (
 )
 from course_schedule import (
     add_course,
+    add_custom_session,
     delete_course,
     format_jalali_tuple,
     format_model_display_name,
@@ -46,6 +53,7 @@ from course_schedule import (
     toggle_session_cancellation,
     unlink_audio_from_session,
     update_course,
+    update_semester_settings,
 )
 from jalali_utils import (
     format_jalali_date,
@@ -55,6 +63,8 @@ from jalali_utils import (
 from geo_guard import (
     GeoCheckFailedException,
     IranianIPBlockedException,
+    clear_geo_cache,
+    is_geo_guard_enabled,
     verify_outbound_ip,
 )
 from api_transcribe import (
@@ -65,23 +75,31 @@ from api_transcribe import (
     clear_entire_batch_cache,
     delete_batch_job_record,
     delete_cloud_cached_file,
+    get_supported_models,
+    get_whisper_models,
     load_batch_manifest,
     load_batch_registry,
     load_lexicon_memory,
     prune_batch_manifest,
+    reset_genai_client,
     retry_failed_batch_items,
     submit_batch_pipeline,
     submit_direct_pipeline,
     sync_batch_manifest_with_cloud,
     sync_batch_status,
+    test_gemini_connection,
     update_lexicon_with_audits,
 )
 
-AUTH_FILE = Path(".web_auth.json")
-VOICE_DIR = Path("Voice")
-OUTPUT_DIR = Path("output")
-USER_SETTINGS_FILE_PATH = Path(".user_settings.json")
+AUTH_FILE = config_loader.AUTH_FILE_PATH
+SESSIONS_FILE = config_loader.SESSIONS_FILE_PATH
+VOICE_DIR = config_loader.VOICE_DIR
+OUTPUT_DIR = config_loader.OUTPUT_DIR
+USER_SETTINGS_FILE_PATH = config_loader.USER_SETTINGS_PATH
 _SETTINGS_MUTEX = threading.Lock()
+_AUTH_MUTEX = threading.Lock()
+_SESSIONS_MUTEX = threading.Lock()
+SESSION_TTL_SEC = 30 * 86400
 
 DEFAULT_USER_SETTINGS = {
     "transcripts_order": "date_desc",
@@ -130,53 +148,228 @@ def save_user_settings(new_settings: dict) -> dict:
 VOICE_DIR.mkdir(parents=True, exist_ok=True)
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="Uni-Transcript Academic Control Center")
+# Structured logging with rotating file handler in DATA_DIR/server.log
+logger = logging.getLogger("uni_transcript")
+if not logger.handlers:
+    logger.setLevel(logging.INFO)
+    _fmt = logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+    try:
+        config_loader.DATA_DIR.mkdir(parents=True, exist_ok=True)
+        _fh = RotatingFileHandler(
+            config_loader.DATA_DIR / "server.log",
+            maxBytes=5 * 1024 * 1024,
+            backupCount=3,
+            encoding="utf-8",
+        )
+        _fh.setFormatter(_fmt)
+        logger.addHandler(_fh)
+    except Exception:
+        pass
+    _sh = logging.StreamHandler()
+    _sh.setFormatter(_fmt)
+    logger.addHandler(_sh)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+ROOT_PATH = os.environ.get("ROOT_PATH", "").strip().rstrip("/")
+ALLOWED_AUDIO_EXTENSIONS = {".m4a", ".mp3", ".wav", ".ogg", ".flac", ".aac", ".mp4", ".mkv", ".webm", ".opus"}
+UPLOAD_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
+MAX_UPLOAD_CHUNK_BYTES = int(os.environ.get("MAX_UPLOAD_CHUNK_MB", "25")) * 1024 * 1024
+MAX_UPLOAD_TOTAL_CHUNKS = int(os.environ.get("MAX_UPLOAD_TOTAL_CHUNKS", "500"))
+
+app = FastAPI(title="Uni-Transcript Academic Control Center", root_path=ROOT_PATH)
+
+_raw_origins = os.environ.get("ALLOWED_ORIGINS", "").strip()
+_cors_kwargs: Dict[str, Any] = {
+    "allow_credentials": True,
+    "allow_methods": ["*"],
+    "allow_headers": ["*"],
+}
+if _raw_origins:
+    _cors_kwargs["allow_origins"] = [o.strip() for o in _raw_origins.split(",") if o.strip()]
+else:
+    _cors_kwargs["allow_origin_regex"] = (
+        r"^https?://(localhost|127\.0\.0\.1|\[::1\]|"
+        r"192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$"
+    )
+app.add_middleware(CORSMiddleware, **_cors_kwargs)
+
+
+def check_ffmpeg_available() -> dict:
+    """Checks whether ffmpeg and ffprobe binaries are available on system PATH."""
+    ffmpeg_path = shutil.which("ffmpeg")
+    ffprobe_path = shutil.which("ffprobe")
+    return {
+        "ok": bool(ffmpeg_path and ffprobe_path),
+        "ffmpeg": ffmpeg_path or "",
+        "ffprobe": ffprobe_path or "",
+    }
+
+
+def is_local_whisper_available() -> bool:
+    """Returns True if optional local `whisper` package is installed."""
+    return importlib.util.find_spec("whisper") is not None
 
 
 # ==============================================================================
-# AUTHENTICATION & BRUTE-FORCE RATE LIMITING
+# AUTHENTICATION, HASHED PIN, PERSISTED SESSIONS & RATE LIMITING
 # ==============================================================================
 
 _FAILED_ATTEMPTS: Dict[str, List[float]] = {}
 _ACTIVE_SESSIONS: Dict[str, float] = {}  # token -> created_at
 
 
-def get_or_create_pin() -> str:
-    """Reads configured PIN from .web_auth.json or generates a 6-digit default."""
-    if AUTH_FILE.exists():
+def _hash_pin(pin: str, salt_hex: str) -> str:
+    dk = hashlib.scrypt(
+        str(pin).encode("utf-8"),
+        salt=bytes.fromhex(salt_hex),
+        n=16384,
+        r=8,
+        p=1,
+        dklen=32,
+    )
+    return dk.hex()
+
+
+def _load_persisted_sessions() -> None:
+    """Loads non-expired session tokens from disk on startup."""
+    with _SESSIONS_MUTEX:
+        if not SESSIONS_FILE.exists():
+            return
         try:
-            with open(AUTH_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                return str(data.get("pin", "123456"))
+            data = json.loads(SESSIONS_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                now = time.time()
+                for tok, created in data.items():
+                    try:
+                        ts = float(created)
+                        if now - ts < SESSION_TTL_SEC:
+                            _ACTIVE_SESSIONS[str(tok)] = ts
+                    except Exception:
+                        pass
         except Exception:
             pass
-    # Default initial PIN: 123456
-    default_pin = "123456"
-    atomic_save_json({"pin": default_pin, "created_at": datetime.datetime.now().isoformat()}, AUTH_FILE)
-    return default_pin
+
+
+def _save_persisted_sessions() -> None:
+    """Atomically persists active non-expired sessions to disk."""
+    with _SESSIONS_MUTEX:
+        now = time.time()
+        valid = {tok: ts for tok, ts in _ACTIVE_SESSIONS.items() if now - ts < SESSION_TTL_SEC}
+        _ACTIVE_SESSIONS.clear()
+        _ACTIVE_SESSIONS.update(valid)
+        try:
+            atomic_save_json(valid, SESSIONS_FILE)
+        except Exception:
+            pass
+
+
+_load_persisted_sessions()
+
+
+def ensure_auth_initialized(auth_path: Optional[Path] = None) -> dict:
+    """
+    Ensures `.web_auth.json` exists with a salted scrypt PIN hash.
+    Seamlessly upgrades legacy plaintext `.web_auth.json` files on first access.
+    """
+    resolved = auth_path if auth_path is not None else AUTH_FILE
+    with _AUTH_MUTEX:
+        if resolved.exists():
+            try:
+                data = json.loads(resolved.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    if data.get("pin_hash") and data.get("pin_salt"):
+                        return data
+                    # Legacy plaintext migration -> hash transparently
+                    legacy_pin = str(data.get("pin", "123456")).strip() or "123456"
+                    salt = secrets.token_hex(16)
+                    upgraded = {
+                        "pin_hash": _hash_pin(legacy_pin, salt),
+                        "pin_salt": salt,
+                        "is_default": (legacy_pin == "123456"),
+                        "created_at": data.get("created_at", datetime.datetime.now().isoformat()),
+                        "updated_at": datetime.datetime.now().isoformat(),
+                    }
+                    atomic_save_json(upgraded, resolved)
+                    return upgraded
+            except Exception:
+                pass
+
+        default_pin = "123456"
+        salt = secrets.token_hex(16)
+        fresh = {
+            "pin_hash": _hash_pin(default_pin, salt),
+            "pin_salt": salt,
+            "is_default": True,
+            "created_at": datetime.datetime.now().isoformat(),
+        }
+        atomic_save_json(fresh, resolved)
+        return fresh
+
+
+def get_or_create_pin() -> str:
+    """Backward-compatible helper returning default PIN indicator and ensuring auth init."""
+    data = ensure_auth_initialized()
+    return "123456" if data.get("is_default") else "<configured>"
+
+
+def verify_pin(entered_pin: str, auth_path: Optional[Path] = None) -> bool:
+    """Constant-time verification of a PIN against stored scrypt hash."""
+    data = ensure_auth_initialized(auth_path)
+    salt = data.get("pin_salt", "")
+    expected_hash = data.get("pin_hash", "")
+    if not salt or not expected_hash:
+        return False
+    candidate_hash = _hash_pin(str(entered_pin).strip(), salt)
+    return hmac.compare_digest(candidate_hash, expected_hash)
+
+
+def set_new_pin(new_pin: str, auth_path: Optional[Path] = None) -> dict:
+    """Updates the stored PIN with a fresh random salt and scrypt hash."""
+    cleaned = str(new_pin or "").strip()
+    if len(cleaned) < 4 or len(cleaned) > 16 or not cleaned.isdigit():
+        raise ValueError("PIN must be 4 to 16 digits.")
+    resolved = auth_path if auth_path is not None else AUTH_FILE
+    with _AUTH_MUTEX:
+        salt = secrets.token_hex(16)
+        record = {
+            "pin_hash": _hash_pin(cleaned, salt),
+            "pin_salt": salt,
+            "is_default": (cleaned == "123456"),
+            "updated_at": datetime.datetime.now().isoformat(),
+        }
+        atomic_save_json(record, resolved)
+        return record
+
+
+def _get_client_ip(request: Request) -> str:
+    trust_proxy = os.environ.get("TRUST_PROXY_HEADERS", "false").strip().lower() in ("1", "true", "yes")
+    if trust_proxy:
+        xff = request.headers.get("X-Forwarded-For", "").strip()
+        if xff:
+            return xff.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
 
 
 def check_auth_token(request: Request) -> bool:
-    """Validates session token from cookie, header, or query param."""
+    """Validates session token from cookie or Authorization header (with TTL check)."""
     token = request.cookies.get("uni_session")
     if not token:
         auth_header = request.headers.get("Authorization", "")
         if auth_header.startswith("Bearer "):
             token = auth_header[7:].strip()
-    if not token:
+    if not token and request.url.path.startswith("/api/batch/events/"):
+        # SSE EventSource fallback only for event stream path
         token = request.query_params.get("token")
 
-    if token and token in _ACTIVE_SESSIONS:
-        return True
-    return False
+    if not token:
+        return False
+    created = _ACTIVE_SESSIONS.get(token)
+    if created is None:
+        return False
+    if time.time() - created >= SESSION_TTL_SEC:
+        _ACTIVE_SESSIONS.pop(token, None)
+        _save_persisted_sessions()
+        return False
+    return True
 
 
 def require_auth(request: Request):
@@ -192,55 +385,90 @@ def require_auth(request: Request):
 # API ENDPOINTS
 # ==============================================================================
 
+@app.get("/healthz")
+async def healthz():
+    """Lightweight unauthenticated liveness & dependency preflight check."""
+    ff = check_ffmpeg_available()
+    return {
+        "status": "ok",
+        "ffmpeg_ok": ff["ok"],
+        "whisper_available": is_local_whisper_available(),
+    }
+
+
 @app.post("/api/auth/login")
 async def login(request: Request, payload: Dict[str, str], response: Response):
-    """Authenticates user PIN with brute-force rate limiting."""
-    client_ip = request.client.host if request.client else "unknown"
+    """Authenticates user PIN with brute-force rate limiting and persisted TTL session."""
+    client_ip = _get_client_ip(request)
     now = time.time()
 
-    # Clean old failed attempts (> 10 minutes)
     attempts = _FAILED_ATTEMPTS.get(client_ip, [])
     attempts = [t for t in attempts if now - t < 600]
     _FAILED_ATTEMPTS[client_ip] = attempts
 
     if len(attempts) >= 5:
+        logger.warning("Rate limit triggered for client %s", client_ip)
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="تعداد تلاش‌های ناموفق بیش از حد مجاز است. لطفاً ۱۰ دقیقه بعد دوباره امتحان کنید."
+            detail="Too many failed login attempts. Please wait 10 minutes before retrying."
         )
 
     entered_pin = str(payload.get("pin", "")).strip()
-    actual_pin = get_or_create_pin()
 
-    if entered_pin != actual_pin:
+    if not verify_pin(entered_pin):
         _FAILED_ATTEMPTS[client_ip].append(now)
         remaining = 5 - len(_FAILED_ATTEMPTS[client_ip])
+        logger.warning("Failed PIN attempt from %s (%d remaining)", client_ip, remaining)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"رمز عبور (PIN) اشتباه است. {remaining} تلاش دیگر باقی مانده است."
+            detail=f"Incorrect PIN. {remaining} attempt(s) remaining."
         )
 
-    # Success: issue session token
     _FAILED_ATTEMPTS[client_ip] = []
     session_token = secrets.token_hex(24)
     _ACTIVE_SESSIONS[session_token] = now
+    _save_persisted_sessions()
+
+    https_only = os.environ.get("HTTPS_ONLY", "false").strip().lower() in ("1", "true", "yes")
+    is_secure = https_only or (request.url.scheme == "https")
 
     response.set_cookie(
         key="uni_session",
         value=session_token,
         httponly=True,
-        max_age=30 * 86400,
+        secure=is_secure,
+        max_age=SESSION_TTL_SEC,
         samesite="lax"
     )
 
     return {"status": "authenticated", "token": session_token}
 
 
+@app.post("/api/auth/change-pin", dependencies=[Depends(require_auth)])
+async def change_pin(payload: Dict[str, str]):
+    """Changes the dashboard PIN after verifying the current PIN."""
+    current_pin = str(payload.get("current_pin", "")).strip()
+    new_pin = str(payload.get("new_pin", "")).strip()
+    if not verify_pin(current_pin):
+        raise HTTPException(status_code=400, detail="Current PIN is incorrect.")
+    try:
+        set_new_pin(new_pin)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"status": "ok", "message": "PIN updated successfully."}
+
+
 @app.get("/api/auth/verify")
 async def verify_auth(request: Request):
     """Checks whether current client session is authenticated."""
     is_auth = check_auth_token(request)
-    return {"authenticated": is_auth}
+    app_cfg = config_loader.load_app_config()
+    return {
+        "authenticated": is_auth,
+        "ui_language": app_cfg.get("ui_language", "en"),
+        "calendar_system": app_cfg.get("calendar_system", "gregorian"),
+        "setup_completed": bool(app_cfg.get("setup_completed", False)),
+    }
 
 
 @app.post("/api/auth/logout")
@@ -251,55 +479,301 @@ async def logout(request: Request, response: Response):
         auth_header = request.headers.get("Authorization", "")
         if auth_header.startswith("Bearer "):
             token = auth_header[7:].strip()
-    if not token:
-        token = request.query_params.get("token")
     if token and token in _ACTIVE_SESSIONS:
         del _ACTIVE_SESSIONS[token]
+        _save_persisted_sessions()
     response.delete_cookie(key="uni_session")
     return {"status": "logged_out"}
 
 
 @app.get("/api/status")
-async def get_system_status():
-    """Returns network Geo-Guard status, VPN check, and batch jobs summary."""
+async def get_system_status(request: Request, force_geo: bool = False):
+    """
+    Returns lightweight public bootstrap metadata when unauthenticated.
+    Returns full Geo-Guard, FFmpeg preflight, and batch job summary when authenticated.
+    """
+    app_cfg = config_loader.load_app_config()
+    ff = check_ffmpeg_available()
+    is_auth = check_auth_token(request)
+
+    base_payload: Dict[str, Any] = {
+        "status": "ok",
+        "authenticated": is_auth,
+        "root_path": ROOT_PATH,
+        "ui_language": app_cfg.get("ui_language", "en"),
+        "calendar_system": app_cfg.get("calendar_system", "gregorian"),
+        "setup_completed": bool(app_cfg.get("setup_completed", False)),
+        "geo_guard_enabled": bool(app_cfg.get("geo_guard_enabled", False)),
+        "ffmpeg_ok": ff["ok"],
+    }
+
+    if not is_auth:
+        return base_payload
+
     try:
-        geo = verify_outbound_ip()
-        geo_status = {
-            "status": "ok",
-            "country": geo.get("country", "Unknown"),
-            "ip": geo.get("ip", "0.0.0.0"),
-            "is_iran": False,
-            "message": f"اتصال امن تأیید شد: کشور خروجی {geo.get('country')}"
-        }
+        geo = verify_outbound_ip(force_refresh=force_geo)
+        if geo.get("status") == "disabled":
+            geo_status = {
+                "status": "disabled",
+                "enabled": False,
+                "country": "N/A",
+                "ip": "",
+                "is_iran": False,
+                "message": "Geo-Guard disabled",
+            }
+        else:
+            geo_status = {
+                "status": "ok",
+                "enabled": True,
+                "country": geo.get("country", "Unknown"),
+                "ip": geo.get("ip", "0.0.0.0"),
+                "is_iran": False,
+                "message": f"Secure outbound IP verified: {geo.get('country')}",
+            }
     except IranianIPBlockedException as e:
         geo_status = {
             "status": "blocked",
+            "enabled": True,
             "country": "IR",
-            "ip": "Iran",
+            "ip": "Blocked",
             "is_iran": True,
-            "message": "🚫 آی‌پی ایران شناسایی شد! اتصال مستقیم به گوگل مسدود است. لطفاً فیلترشکن خود را روشن کنید."
+            "message": str(e),
         }
-    except GeoCheckFailedException:
+    except GeoCheckFailedException as e:
         geo_status = {
             "status": "warning",
+            "enabled": True,
             "country": "Unknown",
             "ip": "Unknown",
             "is_iran": False,
-            "message": "⚠️ بررسی موقعیت آی‌پی ناموفق بود. وضعیت اینترنت را بررسی کنید."
+            "message": str(e),
         }
 
     registry = load_batch_registry()
     jobs = registry.get("batch_jobs", {})
     pending_count = sum(1 for j in jobs.values() if "SUCCEEDED" not in str(j.get("state", "")))
 
-    return {
-        "geo": geo_status,
-        "batch_jobs": {
-            "total": len(jobs),
-            "pending": pending_count,
-            "jobs": jobs
-        }
+    base_payload["geo"] = geo_status
+    base_payload["ffmpeg"] = ff
+    base_payload["batch_jobs"] = {
+        "total": len(jobs),
+        "pending": pending_count,
+        "jobs": jobs,
     }
+    return base_payload
+
+
+# ==============================================================================
+# APPLICATION CONFIGURATION, PROMPT STUDIO, MODEL CATALOG & ONBOARDING APIs
+# ==============================================================================
+
+@app.get("/api/config/app", dependencies=[Depends(require_auth)])
+async def get_app_config_endpoint():
+    """Returns full non-secret application settings, preflight checks, and auth status."""
+    auth_info = ensure_auth_initialized()
+    sched = load_course_schedule()
+    return {
+        "config": config_loader.get_public_app_config(),
+        "semester": sched.get("semester", {}),
+        "ffmpeg": check_ffmpeg_available(),
+        "whisper_available": is_local_whisper_available(),
+        "is_default_pin": bool(auth_info.get("is_default", False)),
+    }
+
+
+@app.put("/api/config/app", dependencies=[Depends(require_auth)])
+async def update_app_config_endpoint(payload: Dict[str, Any]):
+    """Updates global application settings (API key, language, calendar, Geo-Guard, defaults)."""
+    allowed = {
+        "setup_completed",
+        "ui_language",
+        "calendar_system",
+        "week_start_day",
+        "timezone",
+        "geo_guard_enabled",
+        "geo_guard_blocked_countries",
+        "default_engine",
+        "default_model",
+        "default_whisper_model",
+        "default_polish",
+        "chunk_minutes",
+        "audio_preprocess",
+        "gemini_api_key",
+    }
+    filtered: Dict[str, Any] = {}
+    for k, v in (payload or {}).items():
+        if k not in allowed:
+            continue
+        if k == "geo_guard_blocked_countries":
+            if isinstance(v, str):
+                filtered[k] = [c.strip().upper() for c in v.split(",") if c.strip()]
+            elif isinstance(v, list):
+                filtered[k] = [str(c).strip().upper() for c in v if str(c).strip()]
+        elif k == "chunk_minutes":
+            try:
+                filtered[k] = max(2, min(60, int(v)))
+            except (ValueError, TypeError):
+                pass
+        elif k in ("geo_guard_enabled", "default_polish", "audio_preprocess", "setup_completed"):
+            filtered[k] = bool(v)
+        else:
+            filtered[k] = v
+
+    config_loader.save_app_config(filtered)
+    if "gemini_api_key" in filtered:
+        reset_genai_client()
+    if "geo_guard_enabled" in filtered or "geo_guard_blocked_countries" in filtered:
+        clear_geo_cache()
+
+    # Keep semester calendar metadata synchronized when changed from Settings
+    sem_sync = {}
+    for sk in ("calendar_system", "week_start_day", "timezone"):
+        if sk in filtered:
+            sem_sync[sk] = filtered[sk]
+    if sem_sync:
+        try:
+            update_semester_settings(sem_sync)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
+    return {"status": "ok", "config": config_loader.get_public_app_config()}
+
+
+@app.post("/api/config/test-api-key", dependencies=[Depends(require_auth)])
+async def test_api_key_endpoint(payload: Dict[str, Any]):
+    """Tests a provided or stored Gemini API key."""
+    candidate_key = str((payload or {}).get("api_key", "") or "").strip() or None
+    if candidate_key and "..." in candidate_key and len(candidate_key) < 20:
+        candidate_key = None
+    res = await asyncio.to_thread(test_gemini_connection, candidate_key)
+    return res
+
+
+@app.post("/api/setup/complete", dependencies=[Depends(require_auth)])
+async def complete_setup_wizard(payload: Dict[str, Any]):
+    """Completes first-run onboarding wizard (language, calendar, optional API key, optional PIN, semester)."""
+    data = payload or {}
+    app_updates: Dict[str, Any] = {"setup_completed": True}
+    for k in ("ui_language", "calendar_system", "week_start_day", "timezone", "geo_guard_enabled", "gemini_api_key"):
+        if k in data and data[k] is not None:
+            app_updates[k] = data[k]
+    config_loader.save_app_config(app_updates)
+    if "gemini_api_key" in app_updates:
+        reset_genai_client()
+    clear_geo_cache()
+
+    new_pin = str(data.get("new_pin", "") or "").strip()
+    if new_pin:
+        try:
+            set_new_pin(new_pin)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
+    sem_payload = {}
+    for sk in ("name", "start_date", "end_date", "calendar_system", "week_start_day", "timezone"):
+        key_in = f"semester_{sk}" if f"semester_{sk}" in data else sk
+        if key_in in data and str(data[key_in] or "").strip():
+            sem_payload[sk] = data[key_in]
+    if sem_payload:
+        try:
+            update_semester_settings(sem_payload)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
+    # Apply matching prompt preset if requested
+    preset = str(data.get("prompt_preset", "") or "").strip()
+    if preset:
+        config_loader.reset_prompts_config(preset_id=preset)
+
+    return {"status": "ok", "config": config_loader.get_public_app_config()}
+
+
+@app.put("/api/schedule/semester", dependencies=[Depends(require_auth)])
+async def update_semester_endpoint(payload: Dict[str, Any]):
+    """Updates global semester name, start/end dates, calendar system, week start, and timezone."""
+    try:
+        updated = update_semester_settings(payload or {})
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    sem = updated.get("semester", {})
+    app_sync = {}
+    for k in ("calendar_system", "week_start_day", "timezone"):
+        if k in sem:
+            app_sync[k] = sem[k]
+    if app_sync:
+        config_loader.save_app_config(app_sync)
+
+    return {"status": "ok", "semester": sem}
+
+
+@app.post("/api/schedule/sessions/custom", dependencies=[Depends(require_auth)])
+async def add_custom_session_endpoint(payload: Dict[str, Any]):
+    """Adds an explicit ad-hoc or makeup session date to a course."""
+    course_id = str((payload or {}).get("course_id", "")).strip()
+    date_str = str((payload or {}).get("date", "")).strip()
+    if not course_id or not date_str:
+        raise HTTPException(status_code=400, detail="Missing course_id or date.")
+    try:
+        updated = add_custom_session(
+            course_id=course_id,
+            date_str=date_str,
+            start_time=str(payload.get("start_time", "09:00")),
+            end_time=str(payload.get("end_time", "10:30")),
+            label=str(payload.get("label", "")),
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"status": "ok", "courses": updated.get("courses", [])}
+
+
+@app.get("/api/config/prompts", dependencies=[Depends(require_auth)])
+async def get_prompts_config_endpoint():
+    """Returns global Stage 1, Stage 2, and Polish prompts along with available presets."""
+    return {"prompts": config_loader.load_prompts_config()}
+
+
+@app.put("/api/config/prompts", dependencies=[Depends(require_auth)])
+async def update_prompts_config_endpoint(payload: Dict[str, Any]):
+    """Updates global Stage 1, Stage 2, or Polish prompt templates."""
+    updated = config_loader.save_prompts_config(payload or {})
+    return {"status": "ok", "prompts": updated}
+
+
+@app.post("/api/config/prompts/reset", dependencies=[Depends(require_auth)])
+async def reset_prompts_config_endpoint(payload: Optional[Dict[str, Any]] = None):
+    """Resets prompts to template default or applies a named preset."""
+    preset_id = str((payload or {}).get("preset_id", "") or "").strip() or None
+    updated = config_loader.reset_prompts_config(preset_id=preset_id)
+    return {"status": "ok", "prompts": updated}
+
+
+@app.get("/api/config/models", dependencies=[Depends(require_auth)])
+async def get_models_config_endpoint():
+    """Returns editable Gemini & Local Whisper model catalog."""
+    return {
+        "models_config": config_loader.load_models_config(),
+        "whisper_available": is_local_whisper_available(),
+    }
+
+
+@app.put("/api/config/models", dependencies=[Depends(require_auth)])
+async def update_models_config_endpoint(payload: Dict[str, Any]):
+    """Saves updated Gemini & Whisper model catalog."""
+    try:
+        updated = config_loader.save_models_config(payload or {})
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if updated.get("default_model"):
+        config_loader.save_app_config({"default_model": updated["default_model"]})
+    return {"status": "ok", "models_config": updated}
+
+
+@app.post("/api/config/models/reset", dependencies=[Depends(require_auth)])
+async def reset_models_config_endpoint():
+    """Resets model catalog to default template."""
+    updated = config_loader.reset_models_config()
+    return {"status": "ok", "models_config": updated}
 
 
 @app.get("/api/user/settings", dependencies=[Depends(require_auth)])
@@ -343,19 +817,61 @@ async def get_schedule(include_far_future: bool = False, max_future_days: int = 
 # COURSE MANAGEMENT APIs (ADD, EDIT, REMOVE & TIMING)
 # ==============================================================================
 
+_RICH_COURSE_AI_FIELDS = (
+    "description",
+    "language",
+    "aliases",
+    "filename_keywords",
+    "whisper_prompt",
+    "glossary",
+    "base_lexicon",
+    "custom_stage1_prompt",
+    "custom_stage2_prompt",
+)
+
+
+def _extract_ai_fields(payload: Dict[str, Any]) -> Dict[str, Any]:
+    return {k: payload[k] for k in _RICH_COURSE_AI_FIELDS if k in payload}
+
+
+def _enrich_courses_with_ai_meta(courses: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    cfg_courses = config_loader.load_courses_config().get("courses", {})
+    enriched = []
+    for c in courses:
+        cid = str(c.get("id", "")).strip().lower()
+        meta = cfg_courses.get(cid, {}) if isinstance(cfg_courses, dict) else {}
+        merged = dict(c)
+        merged.setdefault("schedule_mode", "weekly")
+        merged.setdefault("start_date", "")
+        merged.setdefault("end_date", "")
+        merged.setdefault("week_parity", 0)
+        merged.setdefault("custom_dates", [])
+        merged["description"] = meta.get("description", "")
+        merged["language"] = meta.get("language", "")
+        merged["aliases"] = meta.get("aliases", [cid] if cid else [])
+        merged["filename_keywords"] = meta.get("filename_keywords", [])
+        merged["whisper_prompt"] = meta.get("whisper_prompt", "")
+        merged["glossary"] = meta.get("glossary", "")
+        merged["base_lexicon"] = meta.get("base_lexicon", [])
+        merged["custom_stage1_prompt"] = meta.get("custom_stage1_prompt", "")
+        merged["custom_stage2_prompt"] = meta.get("custom_stage2_prompt", "")
+        enriched.append(merged)
+    return enriched
+
+
 @app.get("/api/courses", dependencies=[Depends(require_auth)])
 async def get_courses_list():
-    """Returns list of configured courses and timetable slots."""
+    """Returns configured courses enriched with AI metadata, timing bounds, and semester config."""
     sched_data = load_course_schedule()
     return {
-        "courses": sched_data.get("courses", []),
+        "courses": _enrich_courses_with_ai_meta(sched_data.get("courses", [])),
         "semester": sched_data.get("semester", {})
     }
 
 
 @app.post("/api/courses", dependencies=[Depends(require_auth)])
 async def create_course(payload: Dict[str, Any]):
-    """Creates a new academic course with timetable slots."""
+    """Creates a new academic course with timetable/date bounds and AI metadata."""
     try:
         updated = add_course(payload)
         courses = updated.get("courses", [])
@@ -364,15 +880,16 @@ async def create_course(payload: Dict[str, Any]):
             config_loader.sync_course_to_configs(
                 created["id"],
                 created.get("title", created["id"]),
+                extra_fields=_extract_ai_fields(payload),
             )
-        return {"status": "created", "courses": courses}
+        return {"status": "created", "courses": _enrich_courses_with_ai_meta(courses)}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.put("/api/courses/{course_id}", dependencies=[Depends(require_auth)])
 async def edit_course(course_id: str, payload: Dict[str, Any]):
-    """Updates course metadata and timetable slots."""
+    """Updates course metadata, timing/date bounds, slots, and AI prompts/lexicon."""
     try:
         updated = update_course(course_id, payload)
         courses = updated.get("courses", [])
@@ -381,8 +898,9 @@ async def edit_course(course_id: str, payload: Dict[str, Any]):
             config_loader.sync_course_to_configs(
                 course_id,
                 target.get("title", course_id),
+                extra_fields=_extract_ai_fields(payload),
             )
-        return {"status": "updated", "courses": courses}
+        return {"status": "updated", "courses": _enrich_courses_with_ai_meta(courses)}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -391,10 +909,10 @@ async def edit_course(course_id: str, payload: Dict[str, Any]):
 async def remove_course(course_id: str):
     """Deletes a course from the schedule while preserving lexicon and config entries."""
     if course_id.strip().lower() == "general":
-        raise HTTPException(status_code=400, detail="حذف درس عمومی مجاز نیست.")
+        raise HTTPException(status_code=400, detail="Cannot delete the general course.")
     try:
         updated = delete_course(course_id)
-        return {"status": "deleted", "courses": updated.get("courses", [])}
+        return {"status": "deleted", "courses": _enrich_courses_with_ai_meta(updated.get("courses", []))}
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
 
@@ -404,13 +922,16 @@ async def override_session(payload: Dict[str, Any]):
     """Sets or clears class cancellation status for a session."""
     course_id = payload.get("course_id")
     date_jalali = payload.get("date_jalali")
+    session_key = payload.get("session_key")
     is_cancelled = bool(payload.get("is_cancelled", True))
-    reason = payload.get("reason", "تعطیل رسمی یا لغو کلاس")
+    reason = payload.get("reason", "Cancelled / Holiday")
 
-    if not course_id or not date_jalali:
+    if not session_key and (not course_id or not date_jalali):
         raise HTTPException(status_code=400, detail="Missing course_id or date_jalali")
 
-    updated = toggle_session_cancellation(course_id, date_jalali, is_cancelled, reason)
+    updated = toggle_session_cancellation(
+        course_id or "", date_jalali or "", is_cancelled, reason, session_key=session_key
+    )
     return {"status": "ok", "overrides": updated.get("session_overrides", {})}
 
 
@@ -419,13 +940,16 @@ async def link_session_audio(payload: Dict[str, Any]):
     """Links one or more audio files to a specific course date slot."""
     course_id = payload.get("course_id")
     date_jalali = payload.get("date_jalali")
+    session_key = payload.get("session_key")
     audio_files = payload.get("audio_files", [])
     replace = bool(payload.get("replace", False))
 
-    if not course_id or not date_jalali:
+    if not session_key and (not course_id or not date_jalali):
         raise HTTPException(status_code=400, detail="Missing course_id or date_jalali")
 
-    updated = link_audio_to_session(course_id, date_jalali, audio_files, replace=replace)
+    updated = link_audio_to_session(
+        course_id or "", date_jalali or "", audio_files, replace=replace, session_key=session_key
+    )
     return {"status": "ok", "links": updated.get("session_audio_links", {})}
 
 
@@ -434,12 +958,15 @@ async def unlink_session_audio(payload: Dict[str, Any]):
     """Unlinks a specific audio file from a course date slot."""
     course_id = payload.get("course_id")
     date_jalali = payload.get("date_jalali")
+    session_key = payload.get("session_key")
     audio_file = payload.get("audio_file")
 
-    if not course_id or not date_jalali or not audio_file:
+    if not audio_file or (not session_key and (not course_id or not date_jalali)):
         raise HTTPException(status_code=400, detail="Missing course_id, date_jalali, or audio_file")
 
-    updated = unlink_audio_from_session(course_id, date_jalali, audio_file)
+    updated = unlink_audio_from_session(
+        course_id or "", date_jalali or "", audio_file, session_key=session_key
+    )
     return {"status": "ok", "links": updated.get("session_audio_links", {})}
 
 
@@ -504,6 +1031,21 @@ def cleanup_stale_upload_staging(max_age_seconds: int = 7200) -> None:
                     pass
 
 
+def _validate_upload_id(upload_id: str) -> str:
+    clean = str(upload_id or "").strip()
+    if not UPLOAD_ID_PATTERN.fullmatch(clean):
+        raise HTTPException(status_code=400, detail="Invalid upload_id format.")
+    return clean
+
+
+def _ensure_within_dir(target: Path, base_dir: Path) -> Path:
+    resolved_base = base_dir.resolve()
+    resolved_target = target.resolve()
+    if not resolved_target.is_relative_to(resolved_base):
+        raise HTTPException(status_code=400, detail="Invalid path.")
+    return resolved_target
+
+
 @app.post("/api/upload", dependencies=[Depends(require_auth)])
 async def upload_audio_chunk(
     upload_id: str = Form(...),
@@ -513,35 +1055,45 @@ async def upload_audio_chunk(
     chunk_file: UploadFile = File(...)
 ):
     """
-    Receives sliced audio uploads (2-5MB blocks) with thread-safe atomic assembly upon completion.
+    Receives sliced audio uploads (2-5MB blocks) with strict upload_id sanitization,
+    audio extension allowlisting, chunk size caps, and thread-safe atomic assembly.
     """
+    clean_upload_id = _validate_upload_id(upload_id)
+    if total_chunks < 1 or total_chunks > MAX_UPLOAD_TOTAL_CHUNKS or chunk_index < 0 or chunk_index >= total_chunks:
+        raise HTTPException(status_code=400, detail="Invalid chunk_index or total_chunks.")
+
     safe_name = Path(filename).name
-    staging_dir = VOICE_DIR / f".upload_{upload_id}"
+    if not safe_name or Path(safe_name).suffix.lower() not in ALLOWED_AUDIO_EXTENSIONS:
+        raise HTTPException(status_code=400, detail="Unsupported audio file extension.")
+
+    staging_dir = _ensure_within_dir(VOICE_DIR / f".upload_{clean_upload_id}", VOICE_DIR)
     staging_dir.mkdir(parents=True, exist_ok=True)
+
+    content = await chunk_file.read(MAX_UPLOAD_CHUNK_BYTES + 1)
+    if len(content) > MAX_UPLOAD_CHUNK_BYTES:
+        raise HTTPException(status_code=413, detail="Uploaded chunk exceeds maximum allowed size.")
 
     # Atomic slice write using .tmp then rename
     tmp_part = staging_dir / f"slice_{chunk_index:05d}.tmp"
     part_path = staging_dir / f"slice_{chunk_index:05d}.part"
-    content = await chunk_file.read()
     with open(tmp_part, "wb") as f:
         f.write(content)
     os.replace(tmp_part, part_path)
 
     # Acquire lock for this upload_id to prevent concurrent assembly race
-    if upload_id not in _UPLOAD_LOCKS:
-        _UPLOAD_LOCKS[upload_id] = asyncio.Lock()
+    if clean_upload_id not in _UPLOAD_LOCKS:
+        _UPLOAD_LOCKS[clean_upload_id] = asyncio.Lock()
 
-    async with _UPLOAD_LOCKS[upload_id]:
+    async with _UPLOAD_LOCKS[clean_upload_id]:
         parts = list(staging_dir.glob("slice_*.part"))
         if len(parts) == total_chunks:
-            # Check for existing file with identical name to avoid destructive overwrite
-            target_path = VOICE_DIR / safe_name
+            target_path = _ensure_within_dir(VOICE_DIR / safe_name, VOICE_DIR)
             if target_path.exists():
                 stem = Path(safe_name).stem
                 ext = Path(safe_name).suffix
                 ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
                 safe_name = f"{stem}_{ts}{ext}"
-                target_path = VOICE_DIR / safe_name
+                target_path = _ensure_within_dir(VOICE_DIR / safe_name, VOICE_DIR)
 
             def _assemble_file() -> int:
                 parts.sort(key=lambda p: p.name)
@@ -553,7 +1105,8 @@ async def upload_audio_chunk(
                 return target_path.stat().st_size
 
             final_bytes = await asyncio.to_thread(_assemble_file)
-            _UPLOAD_LOCKS.pop(upload_id, None)
+            _UPLOAD_LOCKS.pop(clean_upload_id, None)
+            logger.info("Assembled uploaded audio file: %s (%d chunks, %d bytes)", safe_name, total_chunks, final_bytes)
 
             return {
                 "status": "complete",
@@ -567,11 +1120,12 @@ async def upload_audio_chunk(
 @app.post("/api/upload/abort", dependencies=[Depends(require_auth)])
 async def abort_audio_upload(upload_id: str = Form(...)):
     """Safely cleans up an aborted upload staging directory."""
-    staging_dir = VOICE_DIR / f".upload_{upload_id}"
+    clean_upload_id = _validate_upload_id(upload_id)
+    staging_dir = _ensure_within_dir(VOICE_DIR / f".upload_{clean_upload_id}", VOICE_DIR)
     if staging_dir.exists():
         shutil.rmtree(staging_dir, ignore_errors=True)
-    _UPLOAD_LOCKS.pop(upload_id, None)
-    return {"status": "aborted", "upload_id": upload_id}
+    _UPLOAD_LOCKS.pop(clean_upload_id, None)
+    return {"status": "aborted", "upload_id": clean_upload_id}
 
 
 # ==============================================================================
@@ -581,6 +1135,9 @@ async def abort_audio_upload(upload_id: str = Form(...)):
 _BATCH_SUBMISSION_TASKS: Dict[str, Dict[str, Any]] = {}
 _BATCH_TASK_LISTENERS: Dict[str, List[asyncio.Queue]] = {}
 _ACTIVE_CANCEL_EVENTS: Dict[str, threading.Event] = {}
+_JOB_QUEUE_LOCK = threading.Lock()
+_JOB_FIFO_QUEUE: deque = deque()
+_JOB_WORKER_ACTIVE = False
 
 
 def broadcast_batch_event(task_id: str, event_data: dict, loop: Optional[asyncio.AbstractEventLoop] = None):
@@ -710,24 +1267,59 @@ def run_batch_submission_worker(
     auto_fallback: bool = True,
     candidate_models: Optional[List[str]] = None,
     loop: Optional[asyncio.AbstractEventLoop] = None,
-    cancel_event: Optional[threading.Event] = None
+    cancel_event: Optional[threading.Event] = None,
+    polish: bool = False,
+    chunk_minutes: int = 15,
+    engine: str = "gemini",
 ):
     def callback(event_dict):
         broadcast_batch_event(task_id, event_dict, loop=loop)
 
     try:
-        res = submit_direct_pipeline(
-            audio_files=audio_paths,
-            course_key=course_key,
-            model_name=model_name,
-            output_root=str(OUTPUT_DIR),
-            dry_run=dry_run,
-            progress_callback=callback,
-            auto_fallback=auto_fallback,
-            candidate_models=candidate_models,
-            cancel_event=cancel_event,
-            resume=True
-        )
+        if engine == "whisper_local":
+            if not is_local_whisper_available():
+                raise RuntimeError("Local Whisper is not installed. Run: pip install -r requirements-whisper.txt")
+            whisper_key = "v3" if "v3" in str(model_name).lower() and "turbo" not in str(model_name).lower() else "turbo"
+            for idx, audio_p in enumerate(audio_paths):
+                if cancel_event and cancel_event.is_set():
+                    raise InterruptedError("Cancelled by user.")
+                callback({
+                    "stage": "progress",
+                    "percent": int((idx / max(1, len(audio_paths))) * 90),
+                    "message": f"[Whisper Local] Transcribing {audio_p.name} ({idx + 1}/{len(audio_paths)})...",
+                })
+                cmd = [
+                    sys.executable,
+                    str(config_loader.BASE_DIR / "transcribe.py"),
+                    str(audio_p),
+                    "--course",
+                    course_key if course_key != "auto" else "general",
+                    "--model",
+                    whisper_key,
+                    "--out-dir",
+                    str(OUTPUT_DIR),
+                    "--enhance",
+                    "--force",
+                ]
+                proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+                if proc.returncode != 0:
+                    raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or "Whisper local run failed")
+            res = {"job_id": f"whisper_{int(time.time())}", "model": f"whisper-{whisper_key}", "state": "JOB_STATE_SUCCEEDED"}
+        else:
+            res = submit_direct_pipeline(
+                audio_files=audio_paths,
+                course_key=course_key,
+                model_name=model_name,
+                output_root=str(OUTPUT_DIR),
+                segment_time_sec=max(120, int(chunk_minutes) * 60),
+                dry_run=dry_run,
+                progress_callback=callback,
+                auto_fallback=auto_fallback,
+                candidate_models=candidate_models,
+                cancel_event=cancel_event,
+                resume=True,
+                polish=polish,
+            )
         task = _BATCH_SUBMISSION_TASKS.get(task_id)
         if task:
             task["status"] = "completed"
@@ -739,7 +1331,7 @@ def run_batch_submission_worker(
                 "stage": "completed",
                 "job_id": res.get("job_id"),
                 "model": winning_model,
-                "message": f"پیاده‌سازی هوشمند تمامی جلسات با مدل {winning_model} با موفقیت به پایان رسید."
+                "message": f"Transcription completed with {winning_model}."
             }, loop=loop)
     except InterruptedError:
         task = _BATCH_SUBMISSION_TASKS.get(task_id)
@@ -747,8 +1339,8 @@ def run_batch_submission_worker(
             task["status"] = "cancelled"
             broadcast_batch_event(task_id, {
                 "stage": "failed",
-                "error": "عملیات توسط کاربر لغو شد.",
-                "message": "عملیات پیاده‌سازی متوقف گردید."
+                "error": "Cancelled by user.",
+                "message": "Transcription cancelled."
             }, loop=loop)
     except Exception as e:
         task = _BATCH_SUBMISSION_TASKS.get(task_id)
@@ -758,7 +1350,7 @@ def run_batch_submission_worker(
             broadcast_batch_event(task_id, {
                 "stage": "failed",
                 "error": str(e),
-                "message": f"خطا در پیاده‌سازی هوشمند: {e}"
+                "message": f"Transcription error: {e}"
             }, loop=loop)
     finally:
         _ACTIVE_CANCEL_EVENTS.pop(task_id, None)
@@ -766,32 +1358,77 @@ def run_batch_submission_worker(
 
 @app.get("/api/batch/models", dependencies=[Depends(require_auth)])
 async def get_supported_batch_models():
-    """Returns dynamic model catalog ordered from top flagship model first."""
-    return {"models": SUPPORTED_MODELS}
+    """Returns dynamic Gemini & Local Whisper model catalog + pipeline defaults."""
+    app_cfg = config_loader.load_app_config()
+    return {
+        "models": get_supported_models(),
+        "whisper_models": get_whisper_models(),
+        "whisper_available": is_local_whisper_available(),
+        "default_engine": app_cfg.get("default_engine", "gemini"),
+        "default_model": app_cfg.get("default_model", DEFAULT_MODEL),
+        "default_polish": bool(app_cfg.get("default_polish", False)),
+        "chunk_minutes": int(app_cfg.get("chunk_minutes", 15)),
+    }
+
+
+def _fifo_job_worker_loop():
+    """Single-worker FIFO loop draining queued transcription jobs serially."""
+    global _JOB_WORKER_ACTIVE
+    while True:
+        with _JOB_QUEUE_LOCK:
+            if not _JOB_FIFO_QUEUE:
+                _JOB_WORKER_ACTIVE = False
+                return
+            job_args = _JOB_FIFO_QUEUE.popleft()
+            for pos, queued_item in enumerate(_JOB_FIFO_QUEUE, start=1):
+                q_task = _BATCH_SUBMISSION_TASKS.get(queued_item[0])
+                if q_task and q_task.get("status") == "queued":
+                    q_task["queue_position"] = pos
+
+        task_id = job_args[0]
+        task = _BATCH_SUBMISSION_TASKS.get(task_id)
+        if not task or task.get("status") == "cancelled":
+            continue
+        task["status"] = "running"
+        task["queue_position"] = 0
+        task["updated_at"] = time.time()
+        logger.info("Starting transcription task %s (%s)", task_id, task.get("engine"))
+        run_batch_submission_worker(*job_args)
+
+
+@app.get("/api/batch/queue", dependencies=[Depends(require_auth)])
+async def get_batch_queue_state():
+    """Returns currently running task and FIFO queued tasks."""
+    running = next(
+        (t for t in _BATCH_SUBMISSION_TASKS.values() if t.get("status") in ("running", "waiting_for_vpn")),
+        None,
+    )
+    queued = [t for t in _BATCH_SUBMISSION_TASKS.values() if t.get("status") == "queued"]
+    return {"running": running, "queued": queued, "queued_count": len(queued)}
 
 
 @app.post("/api/batch/submit", dependencies=[Depends(require_auth)])
 async def trigger_batch_job(payload: Dict[str, Any]):
-    """Initiates serial, chunk-by-chunk transcription (Option #1) with real-time tracking."""
-    # Concurrency guard: only 1 transcription worker active at a time to minimize tokens and obey RPM
-    running_task = next(
-        (t for t in _BATCH_SUBMISSION_TASKS.values() if t.get("status") in ("running", "waiting_for_vpn")),
-        None
-    )
-    if running_task:
-        raise HTTPException(
-            status_code=409,
-            detail="یک عملیات پیاده‌سازی دیگر در حال اجراست. لطفاً تا اتمام آن صبر کنید یا آن را لغو نمایید."
-        )
-
+    """
+    Initiates or FIFO-queues serial chunk-by-chunk transcription (Gemini Cloud or Local Whisper).
+    Never rejects a second submission with 409; queues cleanly behind the active job.
+    """
+    global _JOB_WORKER_ACTIVE
+    app_cfg = config_loader.load_app_config()
     audio_names = payload.get("audio_files", [])
-    model_name = payload.get("model", DEFAULT_MODEL)
+    engine = str(payload.get("engine") or app_cfg.get("default_engine", "gemini")).strip().lower()
+    model_name = payload.get("model") or app_cfg.get("default_model", DEFAULT_MODEL)
     course_key = payload.get("course", "auto")
     dry_run = bool(payload.get("dry_run", False))
     auto_fallback = bool(payload.get("auto_fallback", True))
     models_order = payload.get("models_order", None)
+    polish = bool(payload.get("polish", app_cfg.get("default_polish", False)))
+    try:
+        chunk_minutes = max(2, min(60, int(payload.get("chunk_minutes", app_cfg.get("chunk_minutes", 15)))))
+    except (ValueError, TypeError):
+        chunk_minutes = 15
 
-    if not dry_run:
+    if not dry_run and engine != "whisper_local":
         try:
             verify_outbound_ip()
         except IranianIPBlockedException as e:
@@ -806,40 +1443,60 @@ async def trigger_batch_job(payload: Dict[str, Any]):
             audio_paths.append(p)
 
     if not audio_paths:
-        raise HTTPException(status_code=400, detail="هیچ فایل معتبری برای ارسال انتخاب نشده است.")
+        raise HTTPException(status_code=400, detail="No valid audio files selected.")
 
     task_id = f"task_{int(time.time())}_{secrets.token_hex(4)}"
     cancel_event = threading.Event()
     _ACTIVE_CANCEL_EVENTS[task_id] = cancel_event
-
-    _BATCH_SUBMISSION_TASKS[task_id] = {
-        "task_id": task_id,
-        "status": "running",
-        "stage": "start",
-        "model": model_name,
-        "course": course_key,
-        "files": [p.name for p in audio_paths],
-        "total_files": len(audio_paths),
-        "total_chunks": 0,
-        "chunks_done": 0,
-        "percent": 0,
-        "chunks": [],
-        "logs": [],
-        "error": None,
-        "job_id": None,
-        "created_at": time.time(),
-        "updated_at": time.time()
-    }
-
     loop = asyncio.get_running_loop()
-    thread = threading.Thread(
-        target=run_batch_submission_worker,
-        args=(task_id, audio_paths, course_key, model_name, dry_run, auto_fallback, models_order, loop, cancel_event),
-        daemon=True
-    )
-    thread.start()
 
-    return {"status": "started", "task_id": task_id}
+    job_tuple = (
+        task_id, audio_paths, course_key, model_name, dry_run,
+        auto_fallback, models_order, loop, cancel_event, polish, chunk_minutes, engine
+    )
+
+    with _JOB_QUEUE_LOCK:
+        is_busy = _JOB_WORKER_ACTIVE or any(
+            t.get("status") in ("running", "waiting_for_vpn") for t in _BATCH_SUBMISSION_TASKS.values()
+        )
+        queue_pos = (len(_JOB_FIFO_QUEUE) + 1) if is_busy else 0
+        initial_status = "queued" if is_busy else "running"
+
+        _BATCH_SUBMISSION_TASKS[task_id] = {
+            "task_id": task_id,
+            "status": initial_status,
+            "queue_position": queue_pos,
+            "stage": "queued" if is_busy else "start",
+            "engine": engine,
+            "model": model_name,
+            "course": course_key,
+            "polish": polish,
+            "chunk_minutes": chunk_minutes,
+            "files": [p.name for p in audio_paths],
+            "total_files": len(audio_paths),
+            "total_chunks": 0,
+            "chunks_done": 0,
+            "percent": 0,
+            "chunks": [],
+            "logs": [],
+            "error": None,
+            "job_id": None,
+            "created_at": time.time(),
+            "updated_at": time.time(),
+        }
+
+        _JOB_FIFO_QUEUE.append(job_tuple)
+        if not _JOB_WORKER_ACTIVE:
+            _JOB_WORKER_ACTIVE = True
+            worker = threading.Thread(target=_fifo_job_worker_loop, daemon=True)
+            worker.start()
+
+    logger.info("Enqueued transcription task %s (status=%s, pos=%d)", task_id, initial_status, queue_pos)
+    return {
+        "status": "queued" if is_busy else "started",
+        "task_id": task_id,
+        "queue_position": queue_pos,
+    }
 
 
 @app.get("/api/batch/tasks/{task_id}", dependencies=[Depends(require_auth)])
@@ -853,12 +1510,13 @@ async def get_batch_task_status(task_id: str):
 
 @app.get("/api/batch/active-task", dependencies=[Depends(require_auth)])
 async def get_active_batch_task():
-    """Returns active or recent submission task to maintain UI state across page refreshes."""
+    """Returns active/recent submission task plus any FIFO-queued tasks."""
     now = time.time()
+    queued = [t for t in _BATCH_SUBMISSION_TASKS.values() if t.get("status") == "queued"]
     for task in reversed(list(_BATCH_SUBMISSION_TASKS.values())):
         if task.get("status") == "running" or (now - task.get("updated_at", 0) < 60):
-            return {"active_task": task}
-    return {"active_task": None}
+            return {"active_task": task, "queued_tasks": queued}
+    return {"active_task": None, "queued_tasks": queued}
 
 
 @app.get("/api/batch/events/{task_id}")
@@ -1205,18 +1863,24 @@ async def list_transcripts():
 
 @app.get("/api/transcripts/{stem}", dependencies=[Depends(require_auth)])
 async def get_transcript_details(stem: str):
-    """Fetches verbatim raw transcript, subtitles, and log output for a lecture."""
+    """Fetches verbatim raw transcript, polished Markdown notes (if generated), subtitles, and log output."""
     clean_stem = Path(stem).stem
-    lecture_dir = OUTPUT_DIR / clean_stem
-    if not lecture_dir.exists() and (OUTPUT_DIR / stem).exists():
-        lecture_dir = OUTPUT_DIR / stem
-        clean_stem = stem
+    lecture_dir = _ensure_within_dir(OUTPUT_DIR / clean_stem, OUTPUT_DIR)
+    if not lecture_dir.exists():
+        alt_dir = _ensure_within_dir(OUTPUT_DIR / Path(stem).name, OUTPUT_DIR)
+        if alt_dir.exists():
+            lecture_dir = alt_dir
+            clean_stem = Path(stem).name
 
     raw_file = lecture_dir / f"{clean_stem}_raw.txt"
+    notes_file = lecture_dir / f"{clean_stem}_notes.md"
+    if not notes_file.exists():
+        notes_file = lecture_dir / f"{clean_stem}_study.md"
     srt_file = lecture_dir / f"{clean_stem}.srt"
     log_file = lecture_dir / f"{clean_stem}_transcription.log"
 
     raw_text = raw_file.read_text(encoding="utf-8") if raw_file.exists() else ""
+    polished_notes = notes_file.read_text(encoding="utf-8") if notes_file.exists() else ""
     srt_text = srt_file.read_text(encoding="utf-8") if srt_file.exists() else ""
     log_text = log_file.read_text(encoding="utf-8") if log_file.exists() else ""
 
@@ -1235,7 +1899,7 @@ async def get_transcript_details(stem: str):
 
     # Look up course info
     sched_data = load_course_schedule()
-    course_name = "عمومی / آزاد"
+    course_name = "General"
     course_color = "#64748B"
     for skey, links in sched_data.get("session_audio_links", {}).items():
         cid = skey.split(":")[0] if ":" in skey else skey
@@ -1250,7 +1914,9 @@ async def get_transcript_details(stem: str):
     return {
         "stem": clean_stem,
         "has_transcript": bool(raw_text),
+        "has_polished_notes": bool(polished_notes),
         "raw_text": raw_text,
+        "polished_notes": polished_notes,
         "srt_text": srt_text,
         "log_text": log_text,
         "metadata": meta,
@@ -1267,7 +1933,7 @@ async def get_audio_stream(filename: str, request: Request):
     Streams audio file supporting RFC 7233 HTTP 206 byte-ranges for mobile audio players.
     """
     safe_name = Path(filename).name
-    file_path = VOICE_DIR / safe_name
+    file_path = _ensure_within_dir(VOICE_DIR / safe_name, VOICE_DIR)
     if not file_path.exists() or not file_path.is_file():
         raise HTTPException(status_code=404, detail="Audio file not found")
 
@@ -1462,4 +2128,15 @@ async def root(request: Request, response: Response, view: Optional[str] = None)
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("server:app", host="0.0.0.0", port=8000, reload=True)
+    _host = os.environ.get("HOST", "0.0.0.0").strip() or "0.0.0.0"
+    try:
+        _port = int(os.environ.get("PORT", "8000"))
+    except ValueError:
+        _port = 8000
+    _ssl_cert = os.environ.get("SSL_CERTFILE", "").strip() or None
+    _ssl_key = os.environ.get("SSL_KEYFILE", "").strip() or None
+    _uv_kwargs: Dict[str, Any] = {"host": _host, "port": _port, "reload": True}
+    if _ssl_cert and _ssl_key:
+        _uv_kwargs["ssl_certfile"] = _ssl_cert
+        _uv_kwargs["ssl_keyfile"] = _ssl_key
+    uvicorn.run("server:app", **_uv_kwargs)

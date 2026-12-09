@@ -1,0 +1,37 @@
+{
+  "version": "2.0",
+  "semester": {
+    "name": "Fall Semester",
+    "start_date": "2026-09-01",
+    "end_date": "2026-12-20",
+    "calendar_system": "gregorian",
+    "week_start_day": "mon",
+    "timezone": "UTC"
+  },
+  "courses": [
+    {
+      "id": "intro_cs",
+      "title": "Introduction to Computer Science",
+      "instructor": "Prof. Ada Lovelace",
+      "color": "#3b82f6",
+      "schedule_mode": "weekly",
+      "start_date": "",
+      "end_date": "",
+      "slots": [
+        {
+          "day": 0,
+          "start_time": "10:00",
+          "end_time": "11:30"
+        },
+        {
+          "day": 2,
+          "start_time": "10:00",
+          "end_time": "11:30"
+        }
+      ],
+      "custom_dates": []
+    }
+  ],
+  "session_overrides": {},
+  "session_audio_links": {}
+}

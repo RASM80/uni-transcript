@@ -3074,3 +3074,204 @@ textarea:focus {
 [data-theme="light"] .accordion-group {
     background: var(--bg-surface);
 }
+
+
+/* ==========================================================================
+   V4.0 STUDIO SETTINGS, PROMPT STUDIO, COURSE AI TABS & LTR PARITY LAYER
+   ========================================================================== */
+
+.modal-card-xl {
+    max-width: 780px;
+    width: calc(100vw - 32px);
+    max-height: 88vh;
+    overflow-y: auto;
+}
+
+.modal-subtabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 4px;
+    margin-bottom: 18px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+}
+
+.modal-subtab-btn {
+    flex: 1 1 auto;
+    padding: 8px 14px;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.modal-subtab-btn:hover {
+    color: var(--text-main);
+    background: var(--bg-hover);
+}
+
+.modal-subtab-btn.active {
+    background: var(--accent-soft);
+    color: var(--accent-primary);
+    border-color: var(--accent-soft-border);
+}
+
+.modal-subpane {
+    display: none;
+}
+
+.modal-subpane.active {
+    display: block;
+}
+
+.settings-divider {
+    border: none;
+    border-top: 1px solid var(--border-subtle);
+    margin: 16px 0;
+}
+
+.settings-status-pill {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-subtle);
+}
+
+.settings-status-pill.ok {
+    background: rgba(16, 185, 129, 0.14);
+    color: var(--status-success);
+    border-color: rgba(16, 185, 129, 0.35);
+}
+
+.settings-status-pill.warn {
+    background: rgba(245, 158, 11, 0.14);
+    color: var(--status-warning);
+    border-color: rgba(245, 158, 11, 0.35);
+}
+
+.status-indicator.status-disabled {
+    background: var(--bg-elevated);
+    border-color: var(--border-subtle);
+    color: var(--text-muted);
+}
+
+.models-editor-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.model-editor-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+}
+
+.model-row-actions {
+    display: flex;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.prompt-code-textarea {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.55;
+    resize: vertical;
+}
+
+.muted-note {
+    display: block;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    margin: 4px 0 6px;
+}
+
+.batch-pipeline-options {
+    padding: 12px;
+    margin: 12px 0;
+    border-radius: var(--radius-sm);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+}
+
+/* LTR (English) Symmetric Layout Parity */
+.session-card,
+.course-card,
+.transcript-card-btn {
+    border-right-width: 1px;
+    border-left-width: 1px;
+    border-inline-start-width: 4px;
+}
+
+[dir="ltr"] .toast-container {
+    left: auto;
+    right: 24px;
+    direction: ltr;
+}
+
+[dir="ltr"] .accordion-chevron {
+    margin-left: 0;
+    margin-right: 8px;
+}
+
+[dir="ltr"] .accordion-group.collapsed .accordion-chevron,
+[dir="ltr"] .schedule-week-group.collapsed .accordion-chevron,
+[dir="ltr"] .voice-accordion-group.collapsed .accordion-chevron {
+    transform: rotate(-90deg);
+}
+
+[dir="ltr"] .form-control.has-leading-icon {
+    padding-right: 12px;
+    padding-left: 36px;
+}
+
+[dir="ltr"] .search-input-wrap .search-leading-icon {
+    right: auto;
+    left: 12px;
+}
+
+/* Course timing/mode pills & Transcript Raw/Polished switcher */
+.course-meta-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 8px 0 4px;
+}
+
+.course-meta-pill {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-muted);
+}
+
+.transcript-view-switcher {
+    display: inline-flex;
+    gap: 4px;
+    padding: 3px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+}
+
+.transcript-view-switcher .btn-secondary.active {
+    background: var(--accent-soft);
+    color: var(--accent-primary);
+    border-color: var(--accent-soft-border);
+}

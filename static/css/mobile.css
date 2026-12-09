@@ -1377,3 +1377,16 @@ body {
 .mobile-app-wrapper.has-audio-player .mobile-main {
     padding-bottom: calc(var(--nav-height) + var(--mobile-player-offset) + 40px);
 }
+
+
+/* V4.0 LTR Symmetric Layout Parity for Mobile */
+[dir="ltr"] .m-session-card,
+[dir="ltr"] .m-transcript-card {
+    border-right-width: 1px;
+    border-left-width: 4px;
+    border-left-style: solid;
+}
+
+[dir="ltr"] .m-menu-arrow svg {
+    transform: rotate(180deg);
+}

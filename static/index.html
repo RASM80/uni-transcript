@@ -6,9 +6,9 @@
     <meta name="theme-color" content="#090b10">
     <title>مدیریت و پیاده‌سازی دروس دانشگاهی | Uni-Transcript</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%236366f1'/%3E%3Cstop offset='100%25' stop-color='%233b82f6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M6 16h2M10 11v10M14 7v18M18 10v12M22 12v8M26 16h-2' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
-    <script>(function(){try{var t=localStorage.getItem("uni_theme")||"dark";document.documentElement.setAttribute("data-theme",t==="light"?"light":"dark");}catch(e){document.documentElement.setAttribute("data-theme","dark");}})();</script>
-    <link rel="stylesheet" href="/static/css/tokens.css?v=3.0">
-    <link rel="stylesheet" href="/static/css/style.css?v=3.0">
+    <script>(function(){try{var t=localStorage.getItem("uni_theme")||"dark";document.documentElement.setAttribute("data-theme",t==="light"?"light":"dark");var l=localStorage.getItem("uni_lang");if(l==="en"||l==="fa"){document.documentElement.setAttribute("lang",l);document.documentElement.setAttribute("dir",l==="fa"?"rtl":"ltr");}}catch(e){document.documentElement.setAttribute("data-theme","dark");}})();</script>
+    <link rel="stylesheet" href="/static/css/tokens.css?v=5.0">
+    <link rel="stylesheet" href="/static/css/style.css?v=5.0">
 </head>
 <body>
 
@@ -20,21 +20,21 @@
                     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h2"/><path d="M6 8v8"/><path d="M10 4v16"/><path d="M14 7v10"/><path d="M18 9v6"/><path d="M22 12h-2"/></svg>
                 </div>
                 <h1>Uni-Transcript</h1>
-                <p class="login-sub">استودیو هوشمند پیاده‌سازی و مدیریت دروس دانشگاهی</p>
+                <p class="login-sub" data-i18n="app_subtitle">استودیو هوشمند پیاده‌سازی و مدیریت دروس دانشگاهی</p>
             </div>
             
             <div class="login-body">
-                <h3>ورود به پنل کاربری</h3>
+                <h3 data-i18n="login_heading">ورود به پنل کاربری</h3>
                 
                 <form id="formMainLogin">
                     <div class="form-group">
-                        <label for="inputMainPin">رمز عبور (PIN)</label>
-                        <input type="password" id="inputMainPin" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="••••••" class="form-control text-center login-pin-field tabular-nums" autofocus required autocomplete="current-password">
+                        <label for="inputMainPin" data-i18n="login_pin_label">رمز عبور (PIN)</label>
+                        <input type="password" id="inputMainPin" inputmode="numeric" pattern="[0-9]*" maxlength="16" placeholder="••••••" class="form-control text-center login-pin-field tabular-nums" autofocus required autocomplete="current-password">
                     </div>
                     <div id="loginMainError" class="alert-danger-box hidden"></div>
                     <button type="submit" id="btnLoginMainSubmit" class="btn-primary btn-block btn-login-submit">
                         <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                        <span>ورود به سامانه</span>
+                        <span data-i18n="login_submit">ورود به سامانه</span>
                     </button>
                 </form>
             </div>
@@ -69,19 +69,25 @@
                     <span id="batchQueueText">استعلام وضعیت ابری</span>
                 </button>
 
+                <!-- Settings Studio Button -->
+                <button type="button" id="btnOpenSettings" class="btn-header" data-i18n-title="btn_settings" title="تنظیمات استودیو">
+                    <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+                    <span data-i18n="btn_settings">تنظیمات</span>
+                </button>
+
                 <!-- Theme Toggle -->
                 <button type="button" id="btnThemeToggle" class="btn-header btn-icon-only theme-toggle-btn" title="تغییر تم روشن/تیره" aria-label="تغییر تم"></button>
 
                 <!-- Mobile View Switcher -->
                 <a href="/?view=mobile" class="btn-header" title="تغییر به نسخه بهینه‌سازی‌شده موبایل">
                     <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
-                    <span>نسخه موبایل</span>
+                    <span data-i18n="btn_mobile_view">نسخه موبایل</span>
                 </a>
 
                 <!-- Logout Button -->
                 <button id="btnLogout" class="btn-header btn-header-danger" title="خروج از حساب">
                     <svg class="ui-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-                    <span>خروج</span>
+                    <span data-i18n="btn_logout">خروج</span>
                 </button>
             </div>
         </header>
@@ -102,28 +108,28 @@
         <nav class="nav-tabs">
             <button class="nav-tab active" data-tab="tabSchedule">
                 <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg>
-                <span>برنامه هفتگی</span>
+                <span data-i18n="nav_schedule">برنامه هفتگی</span>
             </button>
             <button class="nav-tab" data-tab="tabCourses">
                 <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
-                <span>مدیریت دروس</span>
+                <span data-i18n="nav_courses">مدیریت دروس</span>
             </button>
             <button class="nav-tab" data-tab="tabUpload">
                 <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="M12 12v9"/><path d="m16 16-4-4-4 4"/></svg>
-                <span>بارگذاری و فایل‌ها</span>
+                <span data-i18n="nav_upload">بارگذاری و فایل‌ها</span>
             </button>
             <button class="nav-tab" data-tab="tabBatch">
                 <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-                <span>پردازش ابری</span>
+                <span data-i18n="nav_batch">پردازش ابری</span>
                 <span id="queueNavBadge" class="nav-counter tabular-nums hidden">(0)</span>
             </button>
             <button class="nav-tab" data-tab="tabTranscripts">
                 <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                <span>متن و زیرنویس</span>
+                <span data-i18n="nav_transcripts">متن و زیرنویس</span>
             </button>
             <button class="nav-tab" data-tab="tabLexicon">
                 <svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-                <span>واژه‌نامه تخصصی</span>
+                <span data-i18n="nav_lexicon">واژه‌نامه تخصصی</span>
             </button>
         </nav>
 
@@ -134,35 +140,35 @@
             <section id="tabSchedule" class="tab-pane active">
                 <div class="section-toolbar">
                     <div class="toolbar-title">
-                        <h2>تقویم آموزشی و وضعیت جلسات</h2>
+                        <h2 data-i18n="schedule_title">تقویم آموزشی و وضعیت جلسات</h2>
                         <span id="semesterNameBadge" class="semester-caption">نیم‌سال جاری</span>
                     </div>
                     <div class="toolbar-actions">
-                        <button id="btnRefreshSchedule" class="btn-secondary">تازه‌سازی تقویم</button>
+                        <button id="btnRefreshSchedule" class="btn-secondary" data-i18n="btn_refresh_schedule">تازه‌سازی تقویم</button>
                     </div>
                 </div>
 
                 <!-- Segmented Filter Control -->
                 <div class="filter-bar">
-                    <button class="filter-chip active" data-filter="default">پیش‌فرض</button>
-                    <button class="filter-chip" data-filter="future_week">هفته آینده</button>
-                    <button class="filter-chip" data-filter="past">جلسات گذشته</button>
-                    <button class="filter-chip" data-filter="Missing Recording">بدون صوت</button>
-                    <button class="filter-chip" data-filter="Pending Processing">در انتظار پردازش</button>
-                    <button class="filter-chip" data-filter="Recorded & Transcribed">پیاده‌سازی شده</button>
-                    <button class="filter-chip" data-filter="Cancelled / Off">تعطیل یا لغو</button>
-                    <button class="filter-chip" data-filter="all_semester">تمام جلسات</button>
+                    <button class="filter-chip active" data-filter="default" data-i18n="filter_default">پیش‌فرض</button>
+                    <button class="filter-chip" data-filter="future_week" data-i18n="filter_next_week">هفته آینده</button>
+                    <button class="filter-chip" data-filter="past" data-i18n="filter_past">جلسات گذشته</button>
+                    <button class="filter-chip" data-filter="Missing Recording" data-i18n="filter_missing">بدون صوت</button>
+                    <button class="filter-chip" data-filter="Pending Processing" data-i18n="filter_pending">در انتظار پردازش</button>
+                    <button class="filter-chip" data-filter="Recorded & Transcribed" data-i18n="filter_transcribed">پیاده‌سازی شده</button>
+                    <button class="filter-chip" data-filter="Cancelled / Off" data-i18n="filter_cancelled">تعطیل یا لغو</button>
+                    <button class="filter-chip" data-filter="all_semester" data-i18n="filter_all">تمام جلسات</button>
                 </div>
 
                 <!-- Schedule Controls -->
                 <div class="schedule-controls-bar">
                     <div class="search-input-wrap flex-1">
                         <svg class="ui-icon search-leading-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                        <input type="text" id="inputSearchSchedule" placeholder="جستجو در جلسات..." class="form-control has-leading-icon">
+                        <input type="text" id="inputSearchSchedule" data-i18n-placeholder="search_sessions_ph" placeholder="جستجو در جلسات..." class="form-control has-leading-icon">
                     </div>
                     <div class="course-select-wrap">
                         <select id="selectScheduleCourseFilter" class="form-control select-inline">
-                            <option value="all">همه دروس</option>
+                            <option value="all" data-i18n="all_courses">همه دروس</option>
                         </select>
                     </div>
                     <div class="control-select-wrap">
@@ -178,7 +184,7 @@
                             <option value="none">بدون گروه‌بندی (یکپارچه)</option>
                         </select>
                     </div>
-                    <button type="button" id="btnToggleAllWeeks" class="btn-secondary btn-sm" title="باز یا بسته کردن تمام هفته‌ها">جمع کردن همه</button>
+                    <button type="button" id="btnToggleAllWeeks" class="btn-secondary btn-sm" data-i18n="btn_collapse_all" title="باز یا بسته کردن تمام هفته‌ها">جمع کردن همه</button>
                 </div>
 
                 <!-- Sessions Timeline -->
@@ -191,10 +197,10 @@
             <section id="tabCourses" class="tab-pane">
                 <div class="section-toolbar">
                     <div class="toolbar-title">
-                        <h2>مدیریت دروس و زمان‌بندی هفتگی</h2>
+                        <h2 data-i18n="courses_title">مدیریت دروس و زمان‌بندی هفتگی</h2>
                     </div>
                     <div class="toolbar-actions">
-                        <button id="btnOpenAddCourse" class="btn-primary">افزودن درس جدید</button>
+                        <button id="btnOpenAddCourse" class="btn-primary" data-i18n="btn_add_course">افزودن درس جدید</button>
                     </div>
                 </div>
 
@@ -490,6 +496,28 @@
                             <div class="loading-spinner">در حال دریافت لیست مدل‌ها...</div>
                         </div>
 
+                        <!-- Pipeline Options (Engine, Polish & Chunk Length) -->
+                        <div class="batch-pipeline-options">
+                            <div class="form-row" style="gap:10px; margin-bottom:10px;">
+                                <div class="form-group flex-1" style="margin-bottom:0;">
+                                    <label for="selectBatchEngine" data-i18n="batch_engine_label">موتور</label>
+                                    <select id="selectBatchEngine" class="form-control form-control-sm">
+                                        <option value="gemini">Google Gemini Cloud</option>
+                                        <option value="whisper_local">Local Whisper (Offline)</option>
+                                    </select>
+                                </div>
+                                <div class="form-group" style="margin-bottom:0; width:115px;">
+                                    <label for="inputBatchChunkMin" data-i18n="batch_chunk_label">طول قطعه (دقیقه)</label>
+                                    <input type="number" id="inputBatchChunkMin" class="form-control form-control-sm tabular-nums" value="15" min="2" max="60">
+                                </div>
+                            </div>
+                            <label class="checkbox-container" style="margin-bottom:8px;">
+                                <input type="checkbox" id="checkBatchPolish">
+                                <span class="checkmark"></span>
+                                <span class="checkbox-text" data-i18n="batch_polish_label">پالایش علمی مرحله ۲ (--polish)</span>
+                            </label>
+                        </div>
+
                         <!-- Auto-Fallback Option -->
                         <div class="model-fallback-option">
                             <label class="checkbox-container">
@@ -585,9 +613,14 @@
                                 </div>
                             </div>
                             <div class="transcript-actions">
-                                <button id="btnCopyTranscript" class="btn-secondary" title="کپی متن">کپی متن</button>
-                                <button id="btnDownloadTxt" class="btn-secondary" title="دانلود فایل متن">دانلود TXT</button>
-                                <button id="btnDownloadSrt" class="btn-secondary" title="دانلود زیرنویس">دانلود SRT</button>
+                                <div id="transcriptViewSwitcher" class="transcript-view-switcher hidden">
+                                    <button type="button" id="btnTranscriptModeRaw" class="btn-secondary btn-sm active" data-i18n="view_raw_transcript">متن خام</button>
+                                    <button type="button" id="btnTranscriptModePolished" class="btn-secondary btn-sm" data-i18n="view_polished_notes">جزوه علمی</button>
+                                </div>
+                                <button id="btnCopyTranscript" class="btn-secondary" data-i18n="btn_copy" title="کپی متن">کپی متن</button>
+                                <button id="btnDownloadNotes" class="btn-secondary hidden" data-i18n="btn_download_md" title="دانلود جزوه مارک‌داون">دانلود جزوه MD</button>
+                                <button id="btnDownloadTxt" class="btn-secondary" data-i18n="btn_download_txt" title="دانلود فایل متن">دانلود TXT</button>
+                                <button id="btnDownloadSrt" class="btn-secondary" data-i18n="btn_download_srt" title="دانلود زیرنویس">دانلود SRT</button>
                             </div>
                         </div>
 
@@ -671,63 +704,156 @@
 
     <!-- Modals -->
 
-    <!-- Modal: Add / Edit Course -->
+    <!-- Modal: Add / Edit Course (Basic & Timing + AI Knowledge & Prompts) -->
     <div id="modalCourse" class="modal-overlay hidden">
-        <div class="modal-card modal-card-lg">
+        <div class="modal-card modal-card-xl">
             <div class="modal-header">
                 <h3 id="modalCourseTitle">افزودن درس جدید</h3>
                 <button type="button" id="btnCloseCourseModal" class="btn-close-modal">&times;</button>
             </div>
+            <div class="modal-subtabs">
+                <button type="button" class="modal-subtab-btn active" data-course-tab="coursePaneBasic" data-i18n="course_tab_basic">مشخصات و زمان‌بندی</button>
+                <button type="button" class="modal-subtab-btn" data-course-tab="coursePaneAi" data-i18n="course_tab_ai">دانش و پرامپت هوش مصنوعی</button>
+            </div>
             <form id="formCourse">
                 <input type="hidden" id="inputCourseMode" value="add">
-                
-                <div class="form-row">
-                    <div class="form-group flex-1">
-                        <label for="inputCourseTitle">عنوان درس</label>
-                        <input type="text" id="inputCourseTitle" class="form-control" placeholder="مثال: سیستم‌های کنترل خطی" required>
-                    </div>
-                    <div class="form-group flex-1">
-                        <label for="inputCourseId">شناسه یکتا (انگلیسی)</label>
-                        <input type="text" id="inputCourseId" class="form-control" placeholder="مثال: linear_control" dir="ltr">
-                    </div>
-                </div>
 
-                <div class="form-row">
-                    <div class="form-group flex-1">
-                        <label for="inputCourseInstructor">نام استاد</label>
-                        <input type="text" id="inputCourseInstructor" class="form-control" placeholder="مثال: دکتر تقوی">
+                <div id="coursePaneBasic" class="modal-subpane active">
+                    <div class="form-row">
+                        <div class="form-group flex-1">
+                            <label for="inputCourseTitle">عنوان درس</label>
+                            <input type="text" id="inputCourseTitle" class="form-control" placeholder="مثال: سیستم‌های کنترل خطی" required>
+                        </div>
+                        <div class="form-group flex-1">
+                            <label for="inputCourseId">شناسه یکتا (انگلیسی)</label>
+                            <input type="text" id="inputCourseId" class="form-control" placeholder="مثال: linear_control" dir="ltr">
+                        </div>
                     </div>
-                    <div class="form-group flex-1">
-                        <label for="inputCourseColor">رنگ شاخص در تقویم</label>
-                        <div class="color-picker-wrap">
-                            <input type="color" id="inputCourseColor" value="#3b82f6" class="color-picker-input">
-                            <div class="color-presets">
-                                <span class="color-preset-dot" data-color="#3b82f6" style="background:#3b82f6"></span>
-                                <span class="color-preset-dot" data-color="#10b981" style="background:#10b981"></span>
-                                <span class="color-preset-dot" data-color="#8b5cf6" style="background:#8b5cf6"></span>
-                                <span class="color-preset-dot" data-color="#f59e0b" style="background:#f59e0b"></span>
-                                <span class="color-preset-dot" data-color="#ef4444" style="background:#ef4444"></span>
-                                <span class="color-preset-dot" data-color="#06b6d4" style="background:#06b6d4"></span>
-                                <span class="color-preset-dot" data-color="#ec4899" style="background:#ec4899"></span>
+
+                    <div class="form-row">
+                        <div class="form-group flex-1">
+                            <label for="inputCourseInstructor">نام استاد</label>
+                            <input type="text" id="inputCourseInstructor" class="form-control" placeholder="مثال: دکتر تقوی">
+                        </div>
+                        <div class="form-group flex-1">
+                            <label for="inputCourseColor">رنگ شاخص در تقویم</label>
+                            <div class="color-picker-wrap">
+                                <input type="color" id="inputCourseColor" value="#3b82f6" class="color-picker-input">
+                                <div class="color-presets">
+                                    <span class="color-preset-dot" data-color="#3b82f6" style="background:#3b82f6"></span>
+                                    <span class="color-preset-dot" data-color="#10b981" style="background:#10b981"></span>
+                                    <span class="color-preset-dot" data-color="#8b5cf6" style="background:#8b5cf6"></span>
+                                    <span class="color-preset-dot" data-color="#f59e0b" style="background:#f59e0b"></span>
+                                    <span class="color-preset-dot" data-color="#ef4444" style="background:#ef4444"></span>
+                                    <span class="color-preset-dot" data-color="#06b6d4" style="background:#06b6d4"></span>
+                                    <span class="color-preset-dot" data-color="#ec4899" style="background:#ec4899"></span>
+                                </div>
                             </div>
                         </div>
                     </div>
+
+                    <!-- Flexible Per-Course Timing & Date Bounds -->
+                    <div class="form-row">
+                        <div class="form-group flex-1">
+                            <label for="inputCourseScheduleMode" data-i18n="lbl_schedule_mode">نوع زمان‌بندی درس</label>
+                            <select id="inputCourseScheduleMode" class="form-control">
+                                <option value="weekly">Weekly (Recurring)</option>
+                                <option value="biweekly">Bi-weekly (Every 2 Weeks)</option>
+                                <option value="ad_hoc">Custom / Ad-Hoc Dates Only</option>
+                                <option value="undated">Undated / Self-Paced</option>
+                            </select>
+                        </div>
+                        <div class="form-group flex-1">
+                            <label for="inputCourseStartDate" data-i18n="lbl_course_start">تاریخ شروع اختصاصی درس (اختیاری)</label>
+                            <input type="text" id="inputCourseStartDate" class="form-control ltr-mono" placeholder="2026-09-01 or 1405-07-01" dir="ltr">
+                        </div>
+                        <div class="form-group flex-1">
+                            <label for="inputCourseEndDate" data-i18n="lbl_course_end">تاریخ پایان اختصاصی درس (اختیاری)</label>
+                            <input type="text" id="inputCourseEndDate" class="form-control ltr-mono" placeholder="2026-12-20 or 1405-10-30" dir="ltr">
+                        </div>
+                    </div>
+
+                    <div id="courseParityRow" class="form-group hidden">
+                        <label for="inputCourseWeekParity" data-i18n="lbl_week_parity">الگوی یک‌درمیان (زوج/فرد)</label>
+                        <select id="inputCourseWeekParity" class="form-control">
+                            <option value="0">Weeks 1, 3, 5... (Start Week)</option>
+                            <option value="1">Weeks 2, 4, 6... (Alternating)</option>
+                        </select>
+                    </div>
+
+                    <!-- Weekly Recurring Slots -->
+                    <div class="slots-section">
+                        <div class="slots-header">
+                            <h4>زمان‌بندی جلسات در طول هفته</h4>
+                            <button type="button" id="btnAddSlotRow" class="btn-secondary btn-sm">افزودن روز دیگر</button>
+                        </div>
+                        <div id="slotsContainer" class="slots-container"></div>
+                    </div>
+
+                    <!-- Custom / Makeup Dates -->
+                    <div class="slots-section" style="margin-top:12px;">
+                        <div class="slots-header">
+                            <h4 data-i18n="lbl_custom_dates">جلسات تک‌تاریخ / جبرانی</h4>
+                            <button type="button" id="btnAddCustomDateRow" class="btn-secondary btn-sm">+ Add Date</button>
+                        </div>
+                        <div id="customDatesContainer" class="slots-container"></div>
+                    </div>
                 </div>
 
-                <!-- Timing and Slots -->
-                <div class="slots-section">
-                    <div class="slots-header">
-                        <h4>زمان‌بندی جلسات در طول هفته</h4>
-                        <button type="button" id="btnAddSlotRow" class="btn-secondary btn-sm">افزودن روز دیگر</button>
+                <!-- Tab 2: AI Knowledge, Lexicon & Per-Course Prompt Override -->
+                <div id="coursePaneAi" class="modal-subpane">
+                    <div class="form-row">
+                        <div class="form-group flex-1">
+                            <label for="inputCourseLanguage" data-i18n="lbl_course_lang">زبان ارائه درس</label>
+                            <select id="inputCourseLanguage" class="form-control">
+                                <option value="en">English (en)</option>
+                                <option value="fa">Persian / Farsi + English Terms (fa)</option>
+                                <option value="bilingual">Bilingual / Mixed</option>
+                                <option value="other">Other (Auto)</option>
+                            </select>
+                        </div>
+                        <div class="form-group flex-1">
+                            <label for="inputCourseAliases" data-i18n="lbl_course_aliases">نام‌های کوتاه / CLI (با ویرگول)</label>
+                            <input type="text" id="inputCourseAliases" class="form-control ltr-mono" placeholder="statinf, inference" dir="ltr">
+                        </div>
                     </div>
-                    <div id="slotsContainer" class="slots-container"></div>
+
+                    <div class="form-group">
+                        <label for="inputCourseDescription" data-i18n="lbl_course_desc">توضیحات درس</label>
+                        <textarea id="inputCourseDescription" class="form-control" rows="2" placeholder="Topics, syllabus summary, or key methods..."></textarea>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="inputCourseKeywords" data-i18n="lbl_course_keywords">کلمات کلیدی تشخیص خودکار نام فایل (با ویرگول)</label>
+                        <input type="text" id="inputCourseKeywords" class="form-control" placeholder="cs101, algo, power, statinf">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="inputCourseBaseLexicon" data-i18n="lbl_course_lexicon">بانک واژگان پایه (با ویرگول یا خط جدید)</label>
+                        <textarea id="inputCourseBaseLexicon" class="form-control" rows="3" placeholder="MLE, UMVUE, CRLB, Neyman-Pearson, ..."></textarea>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="inputCourseGlossary" data-i18n="lbl_course_glossary">فرهنگ اصطلاحات و نمادهای درس (Glossary)</label>
+                        <textarea id="inputCourseGlossary" class="form-control" rows="3" placeholder="- Symbol: Meaning"></textarea>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="inputCourseStage1Prompt" data-i18n="lbl_course_prompt1">پرامپت اختصاصی مرحله ۱ (اختیاری)</label>
+                        <textarea id="inputCourseStage1Prompt" class="form-control prompt-code-textarea" rows="3" placeholder="Optional override for Stage 1 verbatim transcription prompt ({course_lexicon}, {learned_corrections})..."></textarea>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="inputCourseStage2Prompt" data-i18n="lbl_course_prompt2">پرامپت اختصاصی مرحله ۲ (اختیاری)</label>
+                        <textarea id="inputCourseStage2Prompt" class="form-control prompt-code-textarea" rows="3" placeholder="Optional override for Stage 2 academic polish prompt..."></textarea>
+                    </div>
                 </div>
 
                 <div id="courseModalError" class="alert-danger-box hidden"></div>
 
                 <div class="modal-footer">
-                    <button type="button" id="btnCancelCourseModal" class="btn-secondary">انصراف</button>
-                    <button type="submit" id="btnSaveCourse" class="btn-primary">ذخیره درس</button>
+                    <button type="button" id="btnCancelCourseModal" class="btn-secondary" data-i18n="btn_cancel">انصراف</button>
+                    <button type="submit" id="btnSaveCourse" class="btn-primary" data-i18n="btn_save">ذخیره درس</button>
                 </div>
             </form>
         </div>
@@ -944,12 +1070,279 @@
         </div>
     </div>
 
+    <!-- Modal: Unified Studio Settings (General & Calendar, API & Engine, Prompt Studio, Security) -->
+    <div id="modalSettings" class="modal-overlay hidden">
+        <div class="modal-card modal-card-xl settings-modal-card">
+            <div class="modal-header">
+                <h3 data-i18n="settings_title">تنظیمات استودیو</h3>
+                <button type="button" id="btnCloseSettingsModal" class="btn-close-modal">&times;</button>
+            </div>
+
+            <div class="modal-subtabs">
+                <button type="button" class="settings-tab-btn modal-subtab-btn active" data-settings-tab="settingsPaneGeneral" data-i18n="settings_tab_general">عمومی و تقویم</button>
+                <button type="button" class="settings-tab-btn modal-subtab-btn" data-settings-tab="settingsPaneEngine" data-i18n="settings_tab_engine">کلید API و موتور</button>
+                <button type="button" class="settings-tab-btn modal-subtab-btn" data-settings-tab="settingsPanePrompts" data-i18n="settings_tab_prompts">استودیو پرامپت</button>
+                <button type="button" class="settings-tab-btn modal-subtab-btn" data-settings-tab="settingsPaneSecurity" data-i18n="settings_tab_security">امنیت و رمز عبور</button>
+            </div>
+
+            <!-- Pane 1: General & Calendar / Semester -->
+            <div id="settingsPaneGeneral" class="settings-pane modal-subpane active">
+                <div class="form-row">
+                    <div class="form-group flex-1">
+                        <label for="setUiLanguage" data-i18n="lbl_ui_language">زبان رابط کاربری</label>
+                        <select id="setUiLanguage" class="form-control">
+                            <option value="en">English (LTR)</option>
+                            <option value="fa">فارسی / Persian (RTL)</option>
+                        </select>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label for="setCalendarSystem" data-i18n="lbl_calendar_system">سیستم تقویم</label>
+                        <select id="setCalendarSystem" class="form-control">
+                            <option value="gregorian">Gregorian (ISO-8601)</option>
+                            <option value="jalali">Jalali / Solar Hijri (شمسی)</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group flex-1">
+                        <label for="setWeekStart" data-i18n="lbl_week_start">روز شروع هفته</label>
+                        <select id="setWeekStart" class="form-control">
+                            <option value="mon">Monday</option>
+                            <option value="sun">Sunday</option>
+                            <option value="sat">Saturday (شنبه)</option>
+                        </select>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label for="setTimezone" data-i18n="lbl_timezone">منطقه زمانی (IANA)</label>
+                        <input type="text" id="setTimezone" class="form-control ltr-mono" dir="ltr" list="tzSuggestions" placeholder="UTC / Asia/Tehran / America/New_York">
+                        <datalist id="tzSuggestions">
+                            <option value="UTC"></option>
+                            <option value="Asia/Tehran"></option>
+                            <option value="America/New_York"></option>
+                            <option value="America/Los_Angeles"></option>
+                            <option value="Europe/London"></option>
+                            <option value="Europe/Berlin"></option>
+                            <option value="Asia/Tokyo"></option>
+                        </datalist>
+                    </div>
+                </div>
+                <hr class="settings-divider">
+                <div class="form-group">
+                    <label for="setSemesterName" data-i18n="lbl_semester_name">عنوان نیم‌سال / دوره</label>
+                    <input type="text" id="setSemesterName" class="form-control" placeholder="Fall 2026 / نیم‌سال اول ۱۴۰۵">
+                </div>
+                <div class="form-row">
+                    <div class="form-group flex-1">
+                        <label for="setSemesterStart" data-i18n="lbl_semester_start">تاریخ شروع ترم</label>
+                        <input type="text" id="setSemesterStart" class="form-control ltr-mono" dir="ltr" placeholder="2026-09-01 or 1405-07-01">
+                    </div>
+                    <div class="form-group flex-1">
+                        <label for="setSemesterEnd" data-i18n="lbl_semester_end">تاریخ پایان ترم</label>
+                        <input type="text" id="setSemesterEnd" class="form-control ltr-mono" dir="ltr" placeholder="2026-12-20 or 1405-10-30">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" id="btnSaveGeneralSettings" class="btn-primary" data-i18n="btn_save">ذخیره تغییرات</button>
+                </div>
+            </div>
+
+            <!-- Pane 2: API Key, Engine, Geo-Guard & Editable Model Catalog -->
+            <div id="settingsPaneEngine" class="settings-pane modal-subpane">
+                <div class="form-group">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
+                        <label for="setGeminiApiKey" style="margin:0;" data-i18n="lbl_gemini_key">کلید API گوگل جمینی</label>
+                        <span id="setApiKeyStatusBadge" class="settings-status-pill warn">Checking...</span>
+                    </div>
+                    <div style="display:flex;gap:8px;">
+                        <input type="password" id="setGeminiApiKey" class="form-control ltr-mono flex-1" dir="ltr" placeholder="AIza..." autocomplete="off">
+                        <button type="button" id="btnTestGeminiKey" class="btn-secondary" data-i18n="btn_test_key">تست اتصال کلید</button>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group flex-1">
+                        <label for="setDefaultEngine" data-i18n="lbl_default_engine">موتور پیاده‌سازی پیش‌فرض</label>
+                        <select id="setDefaultEngine" class="form-control">
+                            <option value="gemini">Google Gemini Cloud</option>
+                            <option value="whisper_local">Local Whisper (Offline)</option>
+                        </select>
+                        <small id="setWhisperAvailNote" class="muted-note"></small>
+                    </div>
+                    <div class="form-group" style="width:180px;">
+                        <label for="setChunkMinutes" data-i18n="lbl_chunk_minutes">طول هر قطعه صوتی (دقیقه)</label>
+                        <input type="number" id="setChunkMinutes" class="form-control tabular-nums" min="2" max="60" value="15">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="checkbox-container">
+                        <input type="checkbox" id="setDefaultPolish">
+                        <span class="checkmark"></span>
+                        <span class="checkbox-text" data-i18n="lbl_default_polish">فعال‌سازی پیش‌فرض مرحله ۲ (پالایش علمی)</span>
+                    </label>
+                </div>
+
+                <div class="form-row" style="align-items:center;">
+                    <div class="form-group flex-1">
+                        <label class="checkbox-container">
+                            <input type="checkbox" id="setGeoGuardEnabled">
+                            <span class="checkmark"></span>
+                            <span class="checkbox-text" data-i18n="lbl_geo_guard">فعال‌سازی Geo-Guard</span>
+                        </label>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label for="setGeoBlockedCountries" data-i18n="lbl_geo_countries">کد کشورهای مسدود</label>
+                        <input type="text" id="setGeoBlockedCountries" class="form-control ltr-mono" dir="ltr" placeholder="IR">
+                    </div>
+                </div>
+
+                <hr class="settings-divider">
+                <div class="slots-header" style="margin-bottom:8px;">
+                    <h4 data-i18n="lbl_model_catalog">کاتالوگ قابل ویرایش مدل‌های جمینی</h4>
+                    <div style="display:flex;gap:6px;">
+                        <button type="button" id="btnAddModelRow" class="btn-secondary btn-sm">+ Add Model</button>
+                        <button type="button" id="btnResetModels" class="btn-secondary btn-sm" data-i18n="btn_reset">بازگردانی پیش‌فرض</button>
+                    </div>
+                </div>
+                <div id="setModelsCatalogList" class="models-editor-list"></div>
+
+                <div class="modal-footer">
+                    <button type="button" id="btnSaveEngineSettings" class="btn-primary" data-i18n="btn_save">ذخیره تغییرات</button>
+                </div>
+            </div>
+
+            <!-- Pane 3: Prompt Studio -->
+            <div id="settingsPanePrompts" class="settings-pane modal-subpane">
+                <div class="form-row" style="align-items:flex-end;">
+                    <div class="form-group flex-1">
+                        <label for="setPromptPreset" data-i18n="lbl_prompt_preset">الگوی آماده پرامپت</label>
+                        <select id="setPromptPreset" class="form-control"></select>
+                    </div>
+                    <div class="form-group">
+                        <button type="button" id="btnApplyPromptPreset" class="btn-secondary">Apply Preset</button>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="setStage1Prompt" data-i18n="lbl_stage1_prompt">پرامپت سیستم مرحله ۱</label>
+                    <small class="muted-note">Placeholders: <code>{course_lexicon}</code>, <code>{learned_corrections}</code></small>
+                    <textarea id="setStage1Prompt" class="form-control prompt-code-textarea" rows="6"></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="setStage2Prompt" data-i18n="lbl_stage2_prompt">پرامپت سیستم مرحله ۲</label>
+                    <textarea id="setStage2Prompt" class="form-control prompt-code-textarea" rows="6"></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="setPolishTemplate" data-i18n="lbl_polish_template">قالب مستقل جزوه‌سازی</label>
+                    <small class="muted-note">Placeholders: <code>{course_title}</code>, <code>{part_info}</code>, <code>{glossary}</code>, <code>{transcript_chunk}</code></small>
+                    <textarea id="setPolishTemplate" class="form-control prompt-code-textarea" rows="4"></textarea>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" id="btnResetPrompts" class="btn-secondary" data-i18n="btn_reset">بازگردانی پیش‌فرض</button>
+                    <button type="button" id="btnSavePrompts" class="btn-primary" data-i18n="btn_save">ذخیره تغییرات</button>
+                </div>
+            </div>
+
+            <!-- Pane 4: Security (PIN Change) -->
+            <div id="settingsPaneSecurity" class="settings-pane modal-subpane">
+                <div id="setDefaultPinWarning" class="alert-danger-box hidden">
+                    Default PIN (123456) is still active. Please set a personal PIN below before exposing this server on a shared network.
+                </div>
+                <div class="form-group">
+                    <label for="setCurrentPin" data-i18n="lbl_current_pin">رمز عبور فعلی (PIN)</label>
+                    <input type="password" id="setCurrentPin" inputmode="numeric" class="form-control ltr-mono" dir="ltr" placeholder="••••••">
+                </div>
+                <div class="form-row">
+                    <div class="form-group flex-1">
+                        <label for="setNewPin" data-i18n="lbl_new_pin">رمز عبور جدید (۴ تا ۱۶ رقم)</label>
+                        <input type="password" id="setNewPin" inputmode="numeric" class="form-control ltr-mono" dir="ltr" placeholder="••••••">
+                    </div>
+                    <div class="form-group flex-1">
+                        <label for="setConfirmPin" data-i18n="lbl_confirm_pin">تکرار رمز عبور جدید</label>
+                        <input type="password" id="setConfirmPin" inputmode="numeric" class="form-control ltr-mono" dir="ltr" placeholder="••••••">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" id="btnChangePinSubmit" class="btn-primary" data-i18n="btn_update_pin">تغییر رمز عبور</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: First-Run Onboarding Setup Wizard -->
+    <div id="modalSetupWizard" class="modal-overlay hidden">
+        <div class="modal-card modal-card-lg">
+            <div class="modal-header">
+                <div>
+                    <h3 data-i18n="wizard_title">Welcome to Uni-Transcript Studio</h3>
+                    <p class="muted-note" style="margin:4px 0 0;" data-i18n="wizard_subtitle">Configure your language, calendar, API key, and PIN in 30 seconds.</p>
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group flex-1">
+                    <label for="wizLanguage" data-i18n="lbl_ui_language">Interface Language</label>
+                    <select id="wizLanguage" class="form-control">
+                        <option value="en">English (LTR)</option>
+                        <option value="fa">فارسی / Persian (RTL)</option>
+                    </select>
+                </div>
+                <div class="form-group flex-1">
+                    <label for="wizCalendar" data-i18n="lbl_calendar_system">Calendar System</label>
+                    <select id="wizCalendar" class="form-control">
+                        <option value="gregorian">Gregorian (ISO-8601)</option>
+                        <option value="jalali">Jalali (شمسی)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group flex-1">
+                    <label for="wizSemName" data-i18n="lbl_semester_name">Semester Name</label>
+                    <input type="text" id="wizSemName" class="form-control" placeholder="Fall 2026">
+                </div>
+                <div class="form-group flex-1">
+                    <label for="wizSemStart" data-i18n="lbl_semester_start">Start Date</label>
+                    <input type="text" id="wizSemStart" class="form-control ltr-mono" dir="ltr" placeholder="2026-09-01">
+                </div>
+                <div class="form-group flex-1">
+                    <label for="wizSemEnd" data-i18n="lbl_semester_end">End Date</label>
+                    <input type="text" id="wizSemEnd" class="form-control ltr-mono" dir="ltr" placeholder="2026-12-20">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group flex-1">
+                    <label for="wizApiKey" data-i18n="lbl_gemini_key">Google Gemini API Key (optional now)</label>
+                    <input type="password" id="wizApiKey" class="form-control ltr-mono" dir="ltr" placeholder="AIza...">
+                </div>
+                <div class="form-group flex-1">
+                    <label for="wizNewPin" data-i18n="lbl_new_pin">Set Personal PIN (optional)</label>
+                    <input type="password" id="wizNewPin" inputmode="numeric" class="form-control ltr-mono" dir="ltr" placeholder="4–16 digits">
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="checkbox-container">
+                    <input type="checkbox" id="wizGeoGuard">
+                    <span class="checkmark"></span>
+                    <span class="checkbox-text" data-i18n="lbl_geo_guard">Enable Outbound Geo-Guard (VPN check before cloud calls)</span>
+                </label>
+            </div>
+            <div class="modal-footer">
+                <button type="button" id="btnWizardSkip" class="btn-secondary" data-i18n="wizard_skip">Skip for Now</button>
+                <button type="button" id="btnWizardFinish" class="btn-primary" data-i18n="wizard_finish">Save & Start Using Studio</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Toast Notification Container -->
     <div id="toastContainer" class="toast-container"></div>
 
-    <script src="/static/js/icons.js?v=3.0"></script>
-    <script src="/static/js/ui_effects.js?v=3.0"></script>
-    <script src="/static/js/upload_manager.js?v=3.0"></script>
-    <script src="/static/js/app.js?v=3.0"></script>
+    <script src="/static/js/icons.js?v=5.0"></script>
+    <script src="/static/js/i18n.js?v=5.0"></script>
+    <script src="/static/js/ui_effects.js?v=5.0"></script>
+    <script src="/static/js/settings_studio.js?v=5.0"></script>
+    <script src="/static/js/upload_manager.js?v=5.0"></script>
+    <script src="/static/js/app.js?v=5.0"></script>
 </body>
 </html>
